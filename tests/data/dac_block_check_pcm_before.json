@@ -1,0 +1,3121 @@
+[
+ {
+  "blockS": 0.0975625,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 5.942361116209385e-09,
+  "deviationsS": [
+   9.889962364056825e-12,
+   -1.027349209304097e-10,
+   8.833650506659956e-11,
+   4.561425681070018e-12
+  ],
+  "dof": 2.9985388569075067,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0317378299255124,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   6.068808388619778e-08,
+   -3.480079722479367e-08,
+   -6.35145020980579e-08,
+   3.4800796121033686e-08
+  ],
+  "predictedS": 1.0608488845323844e-10,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 6.796399794333265e-11,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 2.008370301363066e-09,
+  "tS": [
+   0.04877083333333333,
+   0.14633333333333334,
+   0.24389583333333334,
+   0.3414583333333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 1 ns (six times the scatter of 106 ps the tone predicts, or the 1 ns floor); the smallest slip the record could show is 2.01 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 97.6 ms.",
+  "thresholdS": 1e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 1.2260889974609318e-06,
+  "deviationsS": [
+   -2.303838708233968e-05,
+   -2.3038402022135083e-05,
+   -1.1891748276271061e-05,
+   2.8997053665888513e-05,
+   2.899703624333575e-05
+  ],
+  "dof": 3.448782529387181,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 2,
+    "frames": 4.9954068528356865,
+    "kind": "slip",
+    "levelDb": -0.00414442235246312,
+    "sinceChangeS": null,
+    "slipAtS": 0.5278338708716851,
+    "stepS": 5.2035488050371735e-05,
+    "tS": 0.4790364583333333,
+    "words": "block 3 at 0.479 s: the time steps by +52 \u00b5s against the clock fit, +5 frames of 96 kHz (known modulo the tone's cycle, 2340 frames): a slip"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0253263665926573,
+  "keptBlocks": 3.2594140488559398,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.002336527845359561,
+   0.0,
+   -0.00414442235246312,
+   0.00850682386350145,
+   -0.015368315121021029
+  ],
+  "predictedS": 1.6495640073588262e-08,
+  "rate": 96000,
+  "refined": true,
+  "sigmaS": 2.4019184650421318e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 5.535816725421148e-07,
+  "tS": [
+   0.137578125,
+   0.30830729166666665,
+   0.4790364583333333,
+   0.649765625,
+   0.8204947916666666
+  ],
+  "text": "Failed: block 3 at 0.479 s: the time steps by +52 \u00b5s against the clock fit, +5 frames of 96 kHz (known modulo the tone's cycle, 2340 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. These blocks end where the record ends: read from its start, they left its last 72.9 ms unread.",
+  "thresholdS": 9.897384044152958e-08,
+  "unreadS": [
+   0.0034375,
+   0.024135416666666666
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 3.436752906487265e-07,
+  "deviationsS": [
+   -1.0116130803809685e-06,
+   -1.013209788188704e-06,
+   -1.0109368893426678e-06,
+   -1.0137166091462258e-06,
+   -1.0130372515614749e-06,
+   -1.007758315949387e-06,
+   -1.0147862674824863e-06,
+   7.084157252569458e-06
+  ],
+  "dof": 5.629208195784148,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 7,
+    "frames": 1.5546537278839616,
+    "kind": "slip",
+    "levelDb": 0.0011049395550822457,
+    "sinceChangeS": null,
+    "slipAtS": 1.2592708333333333,
+    "stepS": 8.097154832728967e-06,
+    "tS": 1.3446328125,
+    "words": "block 8 at 1.34 s: the time steps by +8.1 \u00b5s against the clock fit, +1.55 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 41.0,
+  "humInflation": 1.0297818478962093,
+  "keptBlocks": 5.398456273692375,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -2.6285011197431023e-06,
+   -6.2625637875874275e-06,
+   -8.409758944486816e-06,
+   3.991535837663885e-06,
+   5.565510326298929e-06,
+   1.4304018105791765e-06,
+   -1.430402045175023e-06,
+   0.0011089310909201734
+  ],
+  "predictedS": 4.633597740151692e-09,
+  "rate": 192000,
+  "refined": true,
+  "sigmaS": 2.6776030862833244e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.9218507666186128e-07,
+  "tS": [
+   0.14952864583333333,
+   0.32025781249999996,
+   0.49098697916666667,
+   0.6617161458333334,
+   0.8324453125000001,
+   1.0031744791666666,
+   1.1739036458333334,
+   1.3446328125
+  ],
+  "text": "Failed: block 8 at 1.34 s: the time steps by +8.1 \u00b5s against the clock fit, +1.55 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. These blocks end where the record ends: read from its start, they left its last 64.2 ms unread.",
+  "thresholdS": 2.7801586440910153e-08,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 3.261270431191501e-08,
+  "deviationsS": [
+   -3.018387365321074e-10,
+   -2.76115433346853e-10,
+   -3.058279161425761e-10,
+   -2.971610396324645e-10
+  ],
+  "dof": 3.0,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.0000000115536154,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -8.864698508074433e-08,
+   -3.6275237347464536e-07,
+   8.864698417602551e-08,
+   1.8540501238863635e-07
+  ],
+  "predictedS": 2.32116353591358e-10,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 2.9545801443317503e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.04998958333333333,
+   0.14998958333333334,
+   0.24998958333333332,
+   0.34998958333333335
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 232 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 4.4098394586209714e-08,
+  "deviationsS": [
+   1.3445335219717053e-10,
+   -1.08656851373082e-10,
+   1.0731795553270908e-10,
+   5.652416119112538e-11,
+   -1.8963868504636124e-10
+  ],
+  "dof": 3.4723817473571374,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.00593302220521,
+  "keptBlocks": 3.268607973836429,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.0,
+   -2.7383075669721235e-07,
+   6.96626023939019e-07,
+   1.3067647479017956e-06,
+   -2.1678122109244482e-06
+  ],
+  "predictedS": 2.414448697975505e-10,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.2693224217003515e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0344317877509942e-08,
+  "tS": [
+   0.08499479166666667,
+   0.25499479166666666,
+   0.42499479166666665,
+   0.5949947916666667,
+   0.7649947916666666
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 241 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 20.3 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 3.796016522187838e-07,
+  "deviationsS": [
+   -2.5029384683880874e-05,
+   -2.5029546747203478e-05,
+   1.2587144134511909e-05,
+   3.747573910165943e-05
+  ],
+  "dof": 1.6921529162045688,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 8.869019822985561e-06,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -2.503037263515262e-05,
+    "tS": 0.04999739583333333,
+    "words": "block 1 at 0.05 s departs from the clock fit by \u221225 \u00b5s"
+   },
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 8.48991406195293e-06,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -2.5030534698475223e-05,
+    "tS": 0.14999739583333332,
+    "words": "block 2 at 0.15 s departs from the clock fit by \u221225 \u00b5s"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.0016110473594875853,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 1.2586156183240163e-05,
+    "tS": 0.24999739583333333,
+    "words": "block 3 at 0.25 s departs from the clock fit by +12.6 \u00b5s"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -8.489922358392574e-06,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 3.7474751150387686e-05,
+    "tS": 0.34999739583333334,
+    "words": "block 4 at 0.35 s departs from the clock fit by +37.5 \u00b5s"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 100.0,
+  "humInflation": 1.0,
+  "keptBlocks": 1.3593749992450077,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   8.869019822985561e-06,
+   8.48991406195293e-06,
+   -0.0016110473594875853,
+   -8.489922358392574e-06
+  ],
+  "predictedS": 2.701991374847635e-09,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 2.6532129233736396e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 7.800961575967129e-07,
+  "tS": [
+   0.04999739583333333,
+   0.14999739583333332,
+   0.24999739583333333,
+   0.34999739583333334
+  ],
+  "text": "Cannot tell: the tone's timing departs from the clock fit by up to 37.5 \u00b5s over the record, more than the 16.2 ns a block may, and no slip explains it: the clock moved, or the fit is off for this record, and either can't be told from slips (clock, DAC plus analyzer: \u03c3 26.5 \u00b5s). The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 1.621194824908581e-08,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "cannot tell"
+ },
+ {
+  "blockS": 0.1695,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 1.567183292733396e-08,
+  "deviationsS": [
+   -2.922154450233863e-06,
+   -4.389228044156902e-07,
+   -1.5993921506432072e-06,
+   -1.4518126266899414e-06,
+   6.684839825143291e-06
+  ],
+  "dof": 3.7601438641061753,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -0.1144455495343899,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.5062395833333333,
+    "words": "block 3 at 0.506 s reads \u22120.114 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": 0.1626320272904501,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.6757395833333334,
+    "words": "block 4 at 0.676 s reads +0.163 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 4,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -0.3306402330001944,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.8452395833333334,
+    "words": "block 5 at 0.845 s reads \u22120.331 dB against the blocks round it: a block that differs from its neighbours"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 997.0,
+  "humInflation": 1.3341549864159796,
+  "keptBlocks": 4.000000000000001,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.04375794466155987,
+   0.0,
+   -0.1144455495343899,
+   0.1626320272904501,
+   -0.3306402330001944
+  ],
+  "predictedS": 9.907053993684082e-12,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 3.40835850525249e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.16723958333333333,
+   0.33673958333333337,
+   0.5062395833333333,
+   0.6757395833333334,
+   0.8452395833333334
+  ],
+  "text": "Failed: block 3 at 0.506 s reads \u22120.114 dB against the blocks round it: a block that differs from its neighbours; block 4 at 0.676 s reads +0.163 dB against the blocks round it: a block that differs from its neighbours; block 5 at 0.845 s reads \u22120.331 dB against the blocks round it: a block that differs from its neighbours. The record is to be taken again or the block dropped. These blocks end where the record ends: read from its start, they left its last 82.5 ms unread.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.16951041666666666,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 4.56336179762533e-08,
+  "deviationsS": [
+   -2.4700490221884376e-11,
+   -1.9320578362713773e-11,
+   -1.6852993024482405e-11,
+   -1.0595371105717556e-11,
+   1.698362673147651e-11,
+   1.8974853663901218e-11,
+   1.3882296785381947e-11,
+   2.162885130137941e-11
+  ],
+  "dof": 6.298282687086701,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 997.0,
+  "humInflation": 1.0,
+  "keptBlocks": 6.160517594555747,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -8.784523342494813e-07,
+   -2.490293687727484e-06,
+   -1.9327733992384268e-06,
+   -7.683524802728888e-07,
+   7.683524113402236e-07,
+   3.4779631632259256e-06,
+   2.386152944265424e-06,
+   2.572045700981593e-06
+  ],
+  "predictedS": 2.5022383467518806e-11,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.833268341445645e-11,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 2.3413666313588868e-09,
+  "tS": [
+   0.08494791666666668,
+   0.25445833333333334,
+   0.42396875,
+   0.5934791666666667,
+   0.7629895833333333,
+   0.9325,
+   1.1020104166666667,
+   1.2715208333333332
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 1 ns (six times the scatter of 25 ps the tone predicts, or the 1 ns floor); the smallest slip the record could show is 2.34 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The blocks start where the signal's cycle is flattest and move by whole cycles only, so its first 198 \u00b5s and last 500 \u00b5s, each under one cycle of the tone, were not read.",
+  "thresholdS": 1e-09,
+  "unreadS": [
+   0.00019791666666666666,
+   0.0005
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.099296875,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 3.331352567088842e-07,
+  "deviationsS": [
+   6.190589203337336e-12,
+   -3.0610518287308067e-10,
+   4.669944076247572e-11,
+   2.532153288249416e-10
+  ],
+  "dof": 1.4662670222404848,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 997.0,
+  "humInflation": 3.0764892195552087,
+  "keptBlocks": 0.6922743400946046,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -4.5028303216227866e-06,
+   7.595902552363956e-06,
+   -5.122418887698413e-06,
+   4.502827987322993e-06
+  ],
+  "predictedS": 4.186204898359355e-10,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 2.000234654333698e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.7395819740038583e-07,
+  "tS": [
+   0.049645833333333333,
+   0.14894270833333334,
+   0.24823958333333335,
+   0.34753645833333335
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 419 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 174 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 99.3 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 6.8421770056960165e-09,
+  "deviationsS": [
+   -6.761305149561687e-06,
+   -6.761304947682792e-06,
+   -6.761304133131183e-06,
+   7.2154294464578915e-06,
+   1.4072027793144398e-05
+  ],
+  "dof": 3.999999999999376,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 3,
+    "frames": 0.999999766039403,
+    "kind": "slip",
+    "levelDb": -0.6095622297488207,
+    "sinceChangeS": null,
+    "slipAtS": 0.5659498462877458,
+    "stepS": 2.083332845915423e-05,
+    "tS": 0.5949895833333333,
+    "words": "block 4 at 0.595 s: the time steps by +20.8 \u00b5s against the clock fit, +1 frames of 48 kHz (known modulo the tone's cycle, 8 frames): a slip"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000005393051867,
+  "keptBlocks": 4.0,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -2.407758011165783e-07,
+   2.7824050861340966e-08,
+   1.3350288786117812e-07,
+   -0.6095622297488207,
+   0.0
+  ],
+  "predictedS": 6.225207532825825e-13,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 8.80034219572837e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.08498958333333333,
+   0.2549895833333333,
+   0.4249895833333333,
+   0.5949895833333333,
+   0.7649895833333333
+  ],
+  "text": "Failed: block 4 at 0.595 s: the time steps by +20.8 \u00b5s against the clock fit, +1 frames of 48 kHz (known modulo the tone's cycle, 8 frames): a slip. The record is to be taken again or the block dropped.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.08
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 5.0424385392807985e-08,
+  "deviationsS": [
+   -2.144925483381099e-06,
+   -2.144924853095666e-06,
+   -2.1449311629946824e-06,
+   8.59048203713726e-06
+  ],
+  "dof": 2.1228070163193022,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -2.3667763251303735,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.3499947916666667,
+    "words": "block 4 at 0.35 s reads \u22122.37 dB against the blocks round it: a block that differs from its neighbours"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000000000000002,
+  "keptBlocks": 2.0624999993642166,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.9217962268381476e-06,
+   1.299514142418875e-06,
+   -1.2995143387705922e-06,
+   -2.3667763251303735
+  ],
+  "predictedS": 5.981691715901988e-12,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 4.679704031214173e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 3.014194825875346e-08,
+  "tS": [
+   0.04999479166666667,
+   0.14999479166666665,
+   0.24999479166666666,
+   0.3499947916666667
+  ],
+  "text": "Failed: block 4 at 0.35 s reads \u22122.37 dB against the blocks round it: a block that differs from its neighbours. The record is to be taken again or the block dropped. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 3.053934068742037e-07,
+  "deviationsS": [
+   1.5375815744550627e-11,
+   -2.4993939699152455e-11,
+   1.341196017518561e-12,
+   1.3103699625695117e-11,
+   -4.82676488575878e-12
+  ],
+  "dof": 3.031461080514312,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000005120429805,
+  "keptBlocks": 2.671370304579043,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -5.09532832321954e-07,
+   5.8854082749904625e-06,
+   0.0,
+   5.334894951811459e-06,
+   -5.36281280839116e-06
+  ],
+  "predictedS": 2.7785560447346175e-11,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 1.4545900737977584e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 6.31777700547949e-08,
+  "tS": [
+   0.08499739583333334,
+   0.2549973958333333,
+   0.42499739583333335,
+   0.5949973958333333,
+   0.7649973958333334
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 27.8 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 63.2 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 6.735046367245061e-09,
+  "deviationsS": [
+   -9.838501161698532e-12,
+   -5.3522322463331784e-12,
+   1.427383750185631e-10,
+   -4.741169083192885e-11,
+   -5.118673514224374e-12,
+   -3.934918209843565e-11,
+   -9.282875756207299e-11,
+   5.731319800612213e-11
+  ],
+  "dof": 6.997694733687594,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0145255524234995,
+  "keptBlocks": 6.999999999999999,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   3.800048864398642e-08,
+   9.102616752020369e-09,
+   -2.511652591693584e-07,
+   3.1515604459393873e-07,
+   1.9578612655816891e-07,
+   -1.8818123514293749e-07,
+   -5.6484095798446593e-08,
+   -9.10261579723224e-09
+  ],
+  "predictedS": 9.013002613618546e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 6.729050311167428e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.08535416666666666,
+   0.25608333333333333,
+   0.4268125,
+   0.5975416666666666,
+   0.7682708333333333,
+   0.939,
+   1.1097291666666667,
+   1.2804583333333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 90.1 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.0975625,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 2.283941852054088e-06,
+  "deviationsS": [
+   -1.557861217024334e-05,
+   -1.5578953643309867e-05,
+   5.069161519660505e-06,
+   2.608869384487726e-05
+  ],
+  "dof": 2.248343575052061,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -3.892153437118769e-08,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.5578684557989476e-05,
+    "tS": 0.05221354166666667,
+    "words": "block 1 at 0.0522 s departs from the clock fit by \u221215.6 \u00b5s"
+   },
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 3.892153323245255e-08,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.5579026031056008e-05,
+    "tS": 0.14977604166666666,
+    "words": "block 2 at 0.15 s departs from the clock fit by \u221215.6 \u00b5s"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.00030235954363678325,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.069089131914366e-06,
+    "tS": 0.2473385416666667,
+    "words": "block 3 at 0.247 s departs from the clock fit by +5.07 \u00b5s"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 6.112491843248789e-07,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 2.6088621457131122e-05,
+    "tS": 0.34490104166666663,
+    "words": "block 4 at 0.345 s departs from the clock fit by +26.1 \u00b5s"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0,
+  "keptBlocks": 2.1293972434433983,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -3.892153437118769e-08,
+   3.892153323245255e-08,
+   -0.00030235954363678325,
+   6.112491843248789e-07
+  ],
+  "predictedS": 4.01417415127085e-08,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.726060035757299e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.8875976381948684e-06,
+  "tS": [
+   0.05221354166666667,
+   0.14977604166666666,
+   0.2473385416666667,
+   0.34490104166666663
+  ],
+  "text": "Cannot tell: the tone's timing departs from the clock fit by up to 26.1 \u00b5s over the record, more than the 241 ns a block may, and no slip explains it: the clock moved, or the fit is off for this record, and either can't be told from slips (clock, DAC plus analyzer: \u03c3 17.3 \u00b5s). The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 97.6 ms.",
+  "thresholdS": 2.40850449076251e-07,
+  "unreadS": [
+   0.0034375,
+   0.0063125
+  ],
+  "word": "cannot tell"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 3.029344788740066e-07,
+  "deviationsS": [
+   -1.6146884412860535e-06,
+   -1.4851316850053958e-06,
+   -1.5639394654342567e-06,
+   -1.332361470901394e-06,
+   5.99649762933235e-06
+  ],
+  "dof": 2.9999708895997785,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.0005666509190206402,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.1565817562927985e-07,
+    "tS": 0.16171614583333332,
+    "words": "block 1 at 0.162 s departs from the clock fit by \u2212116 ns"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.0006148664258888858,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -6.49091997774831e-08,
+    "tS": 0.5031744791666667,
+    "words": "block 3 at 0.503 s departs from the clock fit by \u221264.9 ns"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.0010652102417627498,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 1.6666879475537966e-07,
+    "tS": 0.6739036458333334,
+    "words": "block 4 at 0.674 s departs from the clock fit by +167 ns"
+   },
+   {
+    "block": 4,
+    "frames": 1.4391413558379114,
+    "kind": "slip",
+    "levelDb": -0.00031286524621019346,
+    "sinceChangeS": null,
+    "slipAtS": 0.7592708333333333,
+    "stepS": 7.495527894989121e-06,
+    "tS": 0.8446328125,
+    "words": "block 5 at 0.845 s: the time steps by +7.5 \u00b5s against the clock fit, +1.44 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 41.0,
+  "humInflation": 1.025332055766935,
+  "keptBlocks": 2.6562750733765954,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.0005666509190206402,
+   0.0,
+   -0.0006148664258888858,
+   0.0010652102417627498,
+   -0.00031286524621019346
+  ],
+  "predictedS": 4.075493315731707e-09,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 2.9997304026696653e-06,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 2.14263604633453e-07,
+  "tS": [
+   0.16171614583333332,
+   0.3324453125,
+   0.5031744791666667,
+   0.6739036458333334,
+   0.8446328125
+  ],
+  "text": "Failed: block 5 at 0.845 s: the time steps by +7.5 \u00b5s against the clock fit, +1.44 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip. The record is to be taken again or the block dropped. These blocks end where the record ends: read from its start, they left its last 76.4 ms unread.",
+  "thresholdS": 2.4452959894390246e-08,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 3.111755944245209e-08,
+  "deviationsS": [
+   -2.886197946788757e-10,
+   -2.7037155832818417e-10,
+   -2.890852472994151e-10,
+   -3.3290709897680746e-10
+  ],
+  "dof": 3.0,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.0000000115536154,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.9380145195838456e-07,
+   -8.15804357670047e-08,
+   8.15804350007772e-08,
+   -1.1938530146159782e-07
+  ],
+  "predictedS": 2.21474876439231e-10,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 2.961416815430601e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.04998958333333333,
+   0.14998958333333334,
+   0.24998958333333332,
+   0.34998958333333335
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 221 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 4.7688068988736495e-08,
+  "deviationsS": [
+   -6.558879009501158e-11,
+   1.731937302571838e-11,
+   -4.442039920271211e-11,
+   2.2738089690847207e-11,
+   6.99517166860991e-11
+  ],
+  "dof": 3.4723817473571374,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.00593302220521,
+  "keptBlocks": 3.268607973836429,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   3.46321101752936e-08,
+   -1.4527019919562023e-07,
+   -8.340143416336699e-08,
+   0.0,
+   1.1836346650604185e-06
+  ],
+  "predictedS": 2.6109885822108186e-10,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 4.8959749434777674e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0344317877509942e-08,
+  "tS": [
+   0.08499479166666667,
+   0.25499479166666666,
+   0.42499479166666665,
+   0.5949947916666667,
+   0.7649947916666666
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 261 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 20.3 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 8,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 3.505932955500645e-07,
+  "deviationsS": [
+   -2.2368248100896432e-05,
+   -2.2345408415905466e-05,
+   -2.2309296399985206e-05,
+   -2.242703905161734e-05,
+   -2.2327231350378072e-05,
+   3.2606473278501234e-05,
+   3.9381861662878975e-05,
+   3.979925174401434e-05
+  ],
+  "dof": 5.67000069491265,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.0027109941647227185,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.280343713989658e-08,
+    "tS": 0.08749739583333334,
+    "words": "block 1 at 0.0875 s departs from the clock fit by \u221212.8 ns"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.0,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 4.6148263771329085e-08,
+    "tS": 0.42749739583333335,
+    "words": "block 3 at 0.427 s departs from the clock fit by +46.1 ns"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.002720741719793817,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -7.159438786080607e-08,
+    "tS": 0.5974973958333333,
+    "words": "block 4 at 0.597 s departs from the clock fit by \u221271.6 ns"
+   },
+   {
+    "block": 4,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.001353518624982486,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 2.8213313378463122e-08,
+    "tS": 0.7674973958333333,
+    "words": "block 5 at 0.767 s departs from the clock fit by +28.2 ns"
+   },
+   {
+    "block": 5,
+    "frames": 11.853516252587768,
+    "kind": "slip",
+    "levelDb": -0.001466184685027722,
+    "sinceChangeS": null,
+    "slipAtS": 0.8711565766077639,
+    "stepS": 6.17370638155613e-05,
+    "tS": 0.9374973958333332,
+    "words": "block 6 at 0.937 s: the time steps by +61.7 \u00b5s against the clock fit, +11.9 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip"
+   },
+   {
+    "block": 7,
+    "frames": 0.08012111780491459,
+    "kind": "slip",
+    "levelDb": -0.0007508926214110385,
+    "sinceChangeS": null,
+    "slipAtS": 1.1925,
+    "stepS": 4.172974885672635e-07,
+    "tS": 1.2774973958333333,
+    "words": "block 8 at 1.28 s: the time steps by +417 ns against the clock fit, +0.0801 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 100.0,
+  "humInflation": 1.029320287829991,
+  "keptBlocks": 5.4235594493279455,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -0.001355602850013947,
+   0.0013989333704534617,
+   0.0013553913147077185,
+   -0.0013653504050857722,
+   0.0027089099396898327,
+   -0.002831535090112912,
+   0.00525814652998529,
+   -0.00211624302649674
+  ],
+  "predictedS": 1.94192635010753e-09,
+  "rate": 192000,
+  "refined": true,
+  "sigmaS": 2.8932964360989966e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 7.998446601676929e-08,
+  "tS": [
+   0.08749739583333334,
+   0.2574973958333333,
+   0.42749739583333335,
+   0.5974973958333333,
+   0.7674973958333333,
+   0.9374973958333332,
+   1.1074973958333332,
+   1.2774973958333333
+  ],
+  "text": "Failed: block 6 at 0.937 s: the time steps by +61.7 \u00b5s against the clock fit, +11.9 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip; block 8 at 1.28 s: the time steps by +417 ns against the clock fit, +0.0801 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 1.165155810064518e-08,
+  "unreadS": [
+   0.0025,
+   0.0675
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.09929166666666667,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 4.2591682023857596e-08,
+  "deviationsS": [
+   -5.648637639640461e-06,
+   -2.4375309783214603e-06,
+   5.813283038785091e-06,
+   2.973038986608497e-06
+  ],
+  "dof": 2.670568602054822,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": 0.2755743874020162,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.04963541666666667,
+    "words": "block 1 at 0.0496 s reads +0.276 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": 0.15223407686401141,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.14892708333333332,
+    "words": "block 2 at 0.149 s reads +0.152 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -0.15494989174596144,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.24821875,
+    "words": "block 3 at 0.248 s reads \u22120.155 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -1.160629036844048,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.34751041666666665,
+    "words": "block 4 at 0.348 s reads \u22121.16 dB against the blocks round it: a block that differs from its neighbours"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 997.0,
+  "humInflation": 3.0767398913613424,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.2755743874020162,
+   0.15223407686401141,
+   -0.15494989174596144,
+   -1.160629036844048
+  ],
+  "predictedS": 5.293301541680028e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 4.485584826952898e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.04963541666666667,
+   0.14892708333333332,
+   0.24821875,
+   0.34751041666666665
+  ],
+  "text": "Failed: block 1 at 0.0496 s reads +0.276 dB against the blocks round it: a block that differs from its neighbours; block 2 at 0.149 s reads +0.152 dB against the blocks round it: a block that differs from its neighbours; block 3 at 0.248 s reads \u22120.155 dB against the blocks round it: a block that differs from its neighbours (1 more). The record is to be taken again or the block dropped. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 99.3 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0028333333333333335
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.16951041666666666,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 4.644939309155386e-08,
+  "deviationsS": [
+   -1.964532338132055e-11,
+   -1.8870955083510898e-11,
+   9.490410006505651e-12,
+   1.301321980677013e-12,
+   2.7724552184428053e-11
+  ],
+  "dof": 3.484820798892299,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 997.0,
+  "humInflation": 1.0,
+  "keptBlocks": 3.273356196151639,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.0,
+   -1.316546296907052e-06,
+   2.718776484557406e-07,
+   -1.0422926169052864e-06,
+   3.6794061056265936e-07
+  ],
+  "predictedS": 2.546970301408171e-11,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.7902311534193544e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0220563297567597e-08,
+  "tS": [
+   0.08544791666666668,
+   0.25495833333333334,
+   0.42446875,
+   0.5939791666666666,
+   0.7634895833333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 25.5 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 20.2 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The blocks start where the signal's cycle is flattest and move by whole cycles only, so its first 698 \u00b5s and last 510 \u00b5s, each under one cycle of the tone, were not read.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0006979166666666667,
+   0.0005104166666666666
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.099296875,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 3.2362432708307467e-07,
+  "deviationsS": [
+   1.63986118155409e-10,
+   1.2253590748055892e-10,
+   -2.382462021224446e-10,
+   -4.827607340665275e-11
+  ],
+  "dof": 1.4662670222404848,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 997.0,
+  "humInflation": 3.0764892195552087,
+  "keptBlocks": 0.6922743400946046,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -3.376464590902128e-06,
+   3.3764632783700583e-06,
+   -9.847182273771118e-06,
+   1.4574239628141573e-05
+  ],
+  "predictedS": 4.0666895859490807e-10,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 1.5890117027503063e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.7395819740038583e-07,
+  "tS": [
+   0.049645833333333333,
+   0.14894270833333334,
+   0.24823958333333335,
+   0.34753645833333335
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 407 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 174 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 99.3 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 6.701983649586483e-09,
+  "deviationsS": [
+   -6.761304322688744e-06,
+   -6.761305387018696e-06,
+   -6.7613051107681675e-06,
+   7.215429980311223e-06,
+   1.4072027320792384e-05
+  ],
+  "dof": 3.999999999999376,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 3,
+    "frames": 0.9999999485256439,
+    "kind": "slip",
+    "levelDb": -0.6095622010580478,
+    "sinceChangeS": null,
+    "slipAtS": 0.5659498367201202,
+    "stepS": 2.0833332260950915e-05,
+    "tS": 0.5949895833333333,
+    "words": "block 4 at 0.595 s: the time steps by +20.8 \u00b5s against the clock fit, +1 frames of 48 kHz (known modulo the tone's cycle, 8 frames): a slip"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000005393051867,
+  "keptBlocks": 4.0,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -3.478976821151452e-08,
+   0.0,
+   7.340814552563674e-08,
+   -0.6095622010580478,
+   3.6768208209444375e-07
+  ],
+  "predictedS": 6.097655722208842e-13,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 8.800342222883592e-06,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 2.008370301363066e-09,
+  "tS": [
+   0.08498958333333333,
+   0.2549895833333333,
+   0.4249895833333333,
+   0.5949895833333333,
+   0.7649895833333333
+  ],
+  "text": "Failed: block 4 at 0.595 s: the time steps by +20.8 \u00b5s against the clock fit, +1 frames of 48 kHz (known modulo the tone's cycle, 8 frames): a slip. The record is to be taken again or the block dropped.",
+  "thresholdS": 1e-09,
+  "unreadS": [
+   0.0,
+   0.08
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 4.458680457182157e-08,
+  "deviationsS": [
+   -5.979092693109189e-07,
+   -5.979059635746646e-07,
+   -5.979096563795644e-07,
+   -5.979147264967167e-07,
+   -5.979103476514317e-07,
+   -5.979060470101438e-07,
+   -5.979080780356353e-07,
+   4.998753860980817e-06
+  ],
+  "dof": 6.28576286207019,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 7,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -1.4918346292070246,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.59666301647497e-06,
+    "tS": 1.3449947916666667,
+    "words": "block 8 at 1.34 s reads \u22121.49 dB against the blocks round it, and its timing is off the rest by +5.6 \u00b5s (+0.537 frames of 96 kHz): a block that differs from its neighbours in level and timing. Nothing was recorded beyond the record's end, so a lasting shift in timing cannot be ruled out"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000004094896742,
+  "keptBlocks": 6.153222937909189,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -8.450231150557511e-07,
+   -5.727201215640482e-07,
+   -1.3751074100267176e-07,
+   3.677720152701671e-07,
+   2.542173508334553e-06,
+   1.3751074075432414e-07,
+   7.182607802492791e-07,
+   -1.4918342614350086
+  ],
+  "predictedS": 4.05663454388296e-12,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.8537127498041088e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.52587890625e-08,
+  "tS": [
+   0.1549947916666667,
+   0.32499479166666667,
+   0.49499479166666666,
+   0.6649947916666668,
+   0.8349947916666667,
+   1.0049947916666666,
+   1.1749947916666668,
+   1.3449947916666667
+  ],
+  "text": "Failed: block 8 at 1.34 s reads \u22121.49 dB against the blocks round it, and its timing is off the rest by +5.6 \u00b5s (+0.537 frames of 96 kHz): a block that differs from its neighbours in level and timing. Nothing was recorded beyond the record's end, so a lasting shift in timing cannot be ruled out. The record is to be taken again or the block dropped. These blocks end where the record ends: read from its start, they left its last 70 ms unread.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 3.225181896081036e-07,
+  "deviationsS": [
+   1.963806482804436e-11,
+   -6.819198965217277e-11,
+   2.5274917868769398e-11,
+   2.3278913246794226e-11
+  ],
+  "dof": 1.692152916204568,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 6000.0,
+  "humInflation": 1.0,
+  "keptBlocks": 1.359374999245008,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   7.951410691488807e-07,
+   -7.28668523629919e-06,
+   1.2657262216719232e-05,
+   -7.951411409749527e-07
+  ],
+  "predictedS": 3.825942359246759e-11,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 3.9422488246359214e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.804447279279117e-07,
+  "tS": [
+   0.04999739583333333,
+   0.14999739583333332,
+   0.24999739583333333,
+   0.34999739583333334
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 38.3 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 180 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 5.6380496596707305e-09,
+  "deviationsS": [
+   5.0579575011002796e-11,
+   -7.129148586886226e-11,
+   -1.8135746035889934e-11,
+   -5.0086701087437896e-11,
+   8.894936175228219e-11
+  ],
+  "dof": 3.9981887175306547,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0253320853133774,
+  "keptBlocks": 4.000000000000001,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.194968725070238e-07,
+   -2.704208841297584e-08,
+   0.0,
+   1.2194266343931651e-07,
+   -3.606668821752418e-08
+  ],
+  "predictedS": 7.585052383052382e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 6.064707945469898e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.08535416666666666,
+   0.25608333333333333,
+   0.4268125,
+   0.5975416666666666,
+   0.7682708333333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 75.9 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.0975625,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 2.2822539539952395e-06,
+  "deviationsS": [
+   -1.5578203338310618e-05,
+   -1.5579001165485756e-05,
+   5.069553496986681e-06,
+   2.608795178166918e-05
+  ],
+  "dof": 2.248343575052061,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 1.544666364297687e-06,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.557827853202549e-05,
+    "tS": 0.05221354166666667,
+    "words": "block 1 at 0.0522 s departs from the clock fit by \u221215.6 \u00b5s"
+   },
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 1.640186884016474e-06,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.5579076359200627e-05,
+    "tS": 0.14977604166666666,
+    "words": "block 2 at 0.15 s departs from the clock fit by \u221215.6 \u00b5s"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.0003007083751064048,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.069478303271809e-06,
+    "tS": 0.2473385416666667,
+    "words": "block 3 at 0.247 s departs from the clock fit by +5.07 \u00b5s"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -1.544666638995467e-06,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 2.608787658795431e-05,
+    "tS": 0.34490104166666663,
+    "words": "block 4 at 0.345 s departs from the clock fit by +26.1 \u00b5s"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0,
+  "keptBlocks": 2.1293972434433983,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.544666364297687e-06,
+   1.640186884016474e-06,
+   -0.0003007083751064048,
+   -1.544666638995467e-06
+  ],
+  "predictedS": 4.0112074256787096e-08,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.726026721538129e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.8862025855614088e-06,
+  "tS": [
+   0.05221354166666667,
+   0.14977604166666666,
+   0.2473385416666667,
+   0.34490104166666663
+  ],
+  "text": "Cannot tell: the tone's timing departs from the clock fit by up to 26.1 \u00b5s over the record, more than the 241 ns a block may, and no slip explains it: the clock moved, or the fit is off for this record, and either can't be told from slips (clock, DAC plus analyzer: \u03c3 17.3 \u00b5s). The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 97.6 ms.",
+  "thresholdS": 2.4067244554072257e-07,
+  "unreadS": [
+   0.0034375,
+   0.0063125
+  ],
+  "word": "cannot tell"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 3.48398599856736e-07,
+  "deviationsS": [
+   -1.4617609826263913e-06,
+   -1.3638321652481663e-06,
+   -1.5123209739735763e-06,
+   -1.4140548292068769e-06,
+   5.752334771635673e-06
+  ],
+  "dof": 2.999970691553023,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.0,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 7.416007251558522e-08,
+    "tS": 0.3324453125,
+    "words": "block 2 at 0.332 s departs from the clock fit by +74.2 ns"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.0005913390833423309,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -7.43287362098248e-08,
+    "tS": 0.5031744791666667,
+    "words": "block 3 at 0.503 s departs from the clock fit by \u221274.3 ns"
+   },
+   {
+    "block": 4,
+    "frames": 1.3807196039578653,
+    "kind": "slip",
+    "levelDb": -0.00028792338938278333,
+    "sinceChangeS": null,
+    "slipAtS": 0.7592708333333333,
+    "stepS": 7.191247937280548e-06,
+    "tS": 0.8446328125,
+    "words": "block 5 at 0.845 s: the time steps by +7.19 \u00b5s against the clock fit, +1.38 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 41.0,
+  "humInflation": 1.0253321953515675,
+  "keptBlocks": 2.6562753515115602,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.0005839206811994778,
+   0.0,
+   -0.0005913390833423309,
+   0.001083122666781909,
+   -0.00028792338938278333
+  ],
+  "predictedS": 4.687148106386167e-09,
+  "rate": 192000,
+  "refined": true,
+  "sigmaS": 2.8765536483294337e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 4.812901100450391e-07,
+  "tS": [
+   0.16171614583333332,
+   0.3324453125,
+   0.5031744791666667,
+   0.6739036458333334,
+   0.8446328125
+  ],
+  "text": "Failed: block 5 at 0.845 s: the time steps by +7.19 \u00b5s against the clock fit, +1.38 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. These blocks end where the record ends: read from its start, they left its last 76.4 ms unread.",
+  "thresholdS": 2.8122888638317002e-08,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 8,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 6.291036311210598e-09,
+  "deviationsS": [
+   -2.7173124404093e-11,
+   3.396068783963513e-11,
+   -8.056845062022006e-12,
+   5.684097907010568e-12,
+   7.258182337069066e-12,
+   2.980665371891679e-11,
+   -1.0814187009485801e-11,
+   1.807220607808122e-11
+  ],
+  "dof": 7.0,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.0,
+  "keptBlocks": 7.0,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -1.1859370552001008e-08,
+   -2.913018622048174e-08,
+   2.66294844482718e-07,
+   -2.710222782253607e-07,
+   1.1859370535808693e-08,
+   1.1895451812247911e-08,
+   -2.5429428491568784e-07,
+   6.224511014653546e-08
+  ],
+  "predictedS": 3.434257490859926e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 2.0535328764575728e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.09140625,
+   0.26140625,
+   0.43140625,
+   0.6014062499999999,
+   0.77140625,
+   0.94140625,
+   1.1114062500000002,
+   1.28140625
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 34.3 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike. The blocks start where the signal's cycle is flattest and move by whole cycles only, so its first 6.42 ms and last 3.58 ms, each under one cycle of the tone, were not read.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.006416666666666667,
+   0.0035833333333333333
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 5.67512353840002e-08,
+  "deviationsS": [
+   -1.3534173907647752e-10,
+   1.0070391856645306e-10,
+   -7.722162431469886e-11,
+   1.1185947981082481e-10
+  ],
+  "dof": 2.1228070163193022,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.0000000000000002,
+  "keptBlocks": 2.0624999993642166,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   2.392174760691481e-06,
+   4.368639361701504e-07,
+   -4.368639581425811e-07,
+   -5.150630028366503e-07
+  ],
+  "predictedS": 4.039340195205246e-10,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.083217291639043e-10,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 9.691240884182917e-09,
+  "tS": [
+   0.04999479166666667,
+   0.14999479166666665,
+   0.24999479166666666,
+   0.3499947916666667
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 2.42 ns (six times the scatter of 404 ps the tone predicts, or the 1 ns floor); the smallest slip the record could show is 9.69 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 2.4236041171231477e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 3.719453228379921e-07,
+  "deviationsS": [
+   -2.1595795770185518e-05,
+   -2.159579562592722e-05,
+   -2.159579689311463e-05,
+   2.2943919940222127e-05,
+   4.185266393823163e-05
+  ],
+  "dof": 3.1123446926197276,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 3,
+    "frames": 12.182105779211156,
+    "kind": "slip",
+    "levelDb": 0.0,
+    "sinceChangeS": null,
+    "slipAtS": 0.5681629599825364,
+    "stepS": 6.34484676000581e-05,
+    "tS": 0.6024973958333333,
+    "words": "block 4 at 0.602 s: the time steps by +63.4 \u00b5s against the clock fit, +12.2 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 100.0,
+  "humInflation": 1.0059330443505807,
+  "keptBlocks": 2.6976918322523424,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -0.0008264329001326332,
+   0.0013905850721503648,
+   0.00026884447110010144,
+   0.0,
+   -0.0007772370006222061
+  ],
+  "predictedS": 2.0366382505224377e-09,
+  "rate": 192000,
+  "refined": true,
+  "sigmaS": 2.7119012401128903e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0373024840007636e-07,
+  "tS": [
+   0.09249739583333333,
+   0.2624973958333333,
+   0.43249739583333335,
+   0.6024973958333333,
+   0.7724973958333333
+  ],
+  "text": "Failed: block 4 at 0.602 s: the time steps by +63.4 \u00b5s against the clock fit, +12.2 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 1.2219829503134627e-08,
+  "unreadS": [
+   0.0075,
+   0.0725
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.09929166666666667,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 4.16558189790267e-08,
+  "deviationsS": [
+   -5.648641046281218e-06,
+   -2.4375372827931658e-06,
+   5.81327885516045e-06,
+   2.973055219232115e-06
+  ],
+  "dof": 2.670568602054822,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": 0.2755744817091115,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.04963541666666667,
+    "words": "block 1 at 0.0496 s reads +0.276 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": 0.15223409831479573,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.14892708333333332,
+    "words": "block 2 at 0.149 s reads +0.152 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -0.15494991396894453,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.24821875,
+    "words": "block 3 at 0.248 s reads \u22120.155 dB against the blocks round it: a block that differs from its neighbours"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -1.1606292876739848,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.34751041666666665,
+    "words": "block 4 at 0.348 s reads \u22121.16 dB against the blocks round it: a block that differs from its neighbours"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 997.0,
+  "humInflation": 3.0767398913613424,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.2755744817091115,
+   0.15223409831479573,
+   -0.15494991396894453,
+   -1.1606292876739848
+  ],
+  "predictedS": 5.1769922407636014e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 4.4855880901839e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.04963541666666667,
+   0.14892708333333332,
+   0.24821875,
+   0.34751041666666665
+  ],
+  "text": "Failed: block 1 at 0.0496 s reads +0.276 dB against the blocks round it: a block that differs from its neighbours; block 2 at 0.149 s reads +0.152 dB against the blocks round it: a block that differs from its neighbours; block 3 at 0.248 s reads \u22120.155 dB against the blocks round it: a block that differs from its neighbours (1 more). The record is to be taken again or the block dropped. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 99.3 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0028333333333333335
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.16951041666666666,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 4.531296441130274e-08,
+  "deviationsS": [
+   -1.0806135933500873e-11,
+   8.235309535099196e-12,
+   -2.4313025217914147e-11,
+   3.0473549087655246e-12,
+   2.3836516521771485e-11
+  ],
+  "dof": 3.484820798892299,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 997.0,
+  "humInflation": 1.0,
+  "keptBlocks": 3.273356196151639,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.0,
+   -2.0699341582757975e-07,
+   9.327894859044663e-07,
+   -5.758304317575037e-07,
+   2.3178003653985527e-06
+  ],
+  "predictedS": 2.4846562419223777e-11,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.6451030265802724e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0220563297567597e-08,
+  "tS": [
+   0.08544791666666668,
+   0.25495833333333334,
+   0.42446875,
+   0.5939791666666666,
+   0.7634895833333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 24.8 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 20.2 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The blocks start where the signal's cycle is flattest and move by whole cycles only, so its first 698 \u00b5s and last 510 \u00b5s, each under one cycle of the tone, were not read.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0006979166666666667,
+   0.0005104166666666666
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.16951041666666666,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 3.0017546456933403e-07,
+  "deviationsS": [
+   -7.526634238432027e-11,
+   5.159151419636503e-11,
+   -9.075938885441825e-11,
+   1.5345582967711766e-10,
+   4.42644561628981e-12,
+   5.320178408627254e-11,
+   6.808965989863959e-11,
+   -1.6473946118967038e-10
+  ],
+  "dof": 5.3195560266296935,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 997.0,
+  "humInflation": 1.184467083155024,
+  "keptBlocks": 5.51888065335807,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -1.037030729702753e-06,
+   -7.167762566348557e-06,
+   4.662695381364149e-06,
+   5.5178617986703764e-06,
+   1.0370306078176533e-06,
+   -1.721273382627246e-06,
+   -1.2997288304652888e-05,
+   2.386789037631453e-06
+  ],
+  "predictedS": 1.791341759156161e-10,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 9.665530253757366e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.556374486312579e-08,
+  "tS": [
+   0.15866927083333332,
+   0.32817968750000004,
+   0.4976901041666667,
+   0.6672005208333333,
+   0.8367109374999999,
+   1.0062213541666667,
+   1.1757317708333332,
+   1.3452421875
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 179 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 25.6 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 7.064995409838011e-09,
+  "deviationsS": [
+   -8.004448078652126e-06,
+   -8.004448423388083e-06,
+   3.7235262775178746e-06,
+   1.2828883316133293e-05
+  ],
+  "dof": 2.9999999999999543,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -0.6784553686446132,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.24998958333333332,
+    "words": "block 3 at 0.25 s reads \u22120.678 dB against the blocks round it: a block that differs from its neighbours"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000000875838606,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -1.1582947213608952e-07,
+   1.1582947348444412e-07,
+   -0.6784553686446132,
+   2.4875550274867056e-07
+  ],
+  "predictedS": 8.380998538464338e-13,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 8.754816941045183e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.04998958333333333,
+   0.14998958333333334,
+   0.24998958333333332,
+   0.34998958333333335
+  ],
+  "text": "Failed: block 3 at 0.25 s reads \u22120.678 dB against the blocks round it: a block that differs from its neighbours. The record is to be taken again or the block dropped. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 4.49919205217264e-08,
+  "deviationsS": [
+   -9.695118967254204e-07,
+   -9.695164965445068e-07,
+   -9.695088464107425e-07,
+   -9.695167168486364e-07,
+   4.6271488132536e-06
+  ],
+  "dof": 3.475245622312092,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 4,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -1.491831658391889,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.596662302385927e-06,
+    "tS": 0.8449947916666666,
+    "words": "block 5 at 0.845 s reads \u22121.49 dB against the blocks round it, and its timing is off the rest by +5.6 \u00b5s (+0.537 frames of 96 kHz): a block that differs from its neighbours in level and timing. Nothing was recorded beyond the record's end, so a lasting shift in timing cannot be ruled out"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.000000883616269,
+  "keptBlocks": 3.2670419523874763,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   9.958414895860697e-08,
+   2.69333039075924e-07,
+   -3.125565447910374e-06,
+   0.0,
+   -1.491831658391889
+  ],
+  "predictedS": 4.093493938491116e-12,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 2.2436725145384252e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0220563297567597e-08,
+  "tS": [
+   0.16499479166666667,
+   0.3349947916666667,
+   0.5049947916666666,
+   0.6749947916666666,
+   0.8449947916666666
+  ],
+  "text": "Failed: block 5 at 0.845 s reads \u22121.49 dB against the blocks round it, and its timing is off the rest by +5.6 \u00b5s (+0.537 frames of 96 kHz): a block that differs from its neighbours in level and timing. Nothing was recorded beyond the record's end, so a lasting shift in timing cannot be ruled out. The record is to be taken again or the block dropped. These blocks end where the record ends: read from its start, they left its last 80 ms unread.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 3.3074485882730735e-07,
+  "deviationsS": [
+   7.86015210388655e-12,
+   9.258138597978807e-12,
+   -1.4279475541992952e-11,
+   -2.838793702908135e-12
+  ],
+  "dof": 1.692152916204568,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 6000.0,
+  "humInflation": 1.0,
+  "keptBlocks": 1.359374999245008,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -4.57847563872084e-06,
+   -5.374731018956148e-06,
+   6.137429035691147e-06,
+   4.578473225332113e-06
+  ],
+  "predictedS": 3.923529030803708e-11,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 9.479679488749382e-12,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 1.7984938517878378e-08,
+  "tS": [
+   0.04999739583333333,
+   0.14999739583333332,
+   0.24999739583333333,
+   0.34999739583333334
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 1 ns (six times the scatter of 39.2 ps the tone predicts, or the 1 ns floor); the smallest slip the record could show is 18 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms.",
+  "thresholdS": 1e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 6.977292420022661e-09,
+  "deviationsS": [
+   1.8319108892001526e-11,
+   -1.2579567831604146e-12,
+   -1.0533906601418671e-11,
+   -1.6529276310267666e-11,
+   9.964141691005721e-12
+  ],
+  "dof": 3.9981887175306547,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.0253320853133774,
+  "keptBlocks": 4.000000000000001,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   5.9145536038065254e-08,
+   0.0,
+   -4.352960019315275e-08,
+   1.0116214161950579e-07,
+   -3.8826341276602785e-07
+  ],
+  "predictedS": 9.386779283419002e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 1.2811217655885289e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.08535416666666666,
+   0.25608333333333333,
+   0.4268125,
+   0.5975416666666666,
+   0.7682708333333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 93.9 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17072916666666665,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 1.2223987912890757e-06,
+  "deviationsS": [
+   -1.490022981483164e-05,
+   -1.8144587018407768e-05,
+   -1.3789879765363432e-05,
+   -9.472008721068012e-06,
+   -1.9392102801628094e-05,
+   3.058734678961606e-05,
+   1.4391633079842369e-05,
+   3.0898215671347183e-05
+  ],
+  "dof": 6.253626314140827,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 0,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.006190305990782827,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 2.3953180942815194e-07,
+    "tS": 0.088796875,
+    "words": "block 1 at 0.0888 s departs from the clock fit by +240 ns"
+   },
+   {
+    "block": 1,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.0,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -3.004825394147975e-06,
+    "tS": 0.25952604166666665,
+    "words": "block 2 at 0.26 s departs from the clock fit by \u22123 \u00b5s"
+   },
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.005240501098850452,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 1.3498818588963604e-06,
+    "tS": 0.4302552083333333,
+    "words": "block 3 at 0.43 s departs from the clock fit by +1.35 \u00b5s"
+   },
+   {
+    "block": 3,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.00852673007607362,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.667752903191781e-06,
+    "tS": 0.600984375,
+    "words": "block 4 at 0.601 s departs from the clock fit by +5.67 \u00b5s"
+   },
+   {
+    "block": 4,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.011161098092710984,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -4.2523411773683015e-06,
+    "tS": 0.7717135416666666,
+    "words": "block 5 at 0.772 s departs from the clock fit by \u22124.25 \u00b5s"
+   },
+   {
+    "block": 5,
+    "frames": 3.881498375268006,
+    "kind": "slip",
+    "levelDb": -0.013644429732115604,
+    "sinceChangeS": null,
+    "slipAtS": 0.8570833333333333,
+    "stepS": 4.0432274742375065e-05,
+    "tS": 0.9424427083333333,
+    "words": "block 6 at 0.942 s: the time steps by +40.4 \u00b5s against the clock fit, +3.88 frames of 96 kHz (known modulo the tone's cycle, 2340 frames): a slip"
+   },
+   {
+    "block": 6,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": 0.04320487833420844,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": -1.0900765433759504e-05,
+    "tS": 1.113171875,
+    "words": "block 7 at 1.11 s departs from the clock fit by \u221210.9 \u00b5s"
+   },
+   {
+    "block": 7,
+    "frames": null,
+    "kind": "departure",
+    "levelDb": -0.02836686100129819,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.60581715774531e-06,
+    "tS": 1.2839010416666667,
+    "words": "block 8 at 1.28 s departs from the clock fit by +5.61 \u00b5s"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 41.0,
+  "humInflation": 1.02423708613634,
+  "keptBlocks": 6.153924819729111,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -0.0030957044629008404,
+   0.003094601527881752,
+   0.0083351026267327,
+   -0.005432128548192231,
+   0.019496200719445262,
+   -0.01907655828030726,
+   0.03777274978601668,
+   -0.03379898954948973
+  ],
+  "predictedS": 1.6444493180917992e-08,
+  "rate": 96000,
+  "refined": true,
+  "sigmaS": 2.0324187833815105e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 4.014768842997557e-07,
+  "tS": [
+   0.088796875,
+   0.25952604166666665,
+   0.4302552083333333,
+   0.600984375,
+   0.7717135416666666,
+   0.9424427083333333,
+   1.113171875,
+   1.2839010416666667
+  ],
+  "text": "Failed: block 6 at 0.942 s: the time steps by +40.4 \u00b5s against the clock fit, +3.88 frames of 96 kHz (known modulo the tone's cycle, 2340 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift.",
+  "thresholdS": 9.866695908550795e-08,
+  "unreadS": [
+   0.0034375,
+   0.06072916666666667
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.0975625,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 3.736311319048788e-07,
+  "deviationsS": [
+   -2.3907396068147853e-06,
+   -2.3936575723831616e-06,
+   -2.3938718370569027e-06,
+   7.18390611920816e-06
+  ],
+  "dof": 1.9226749166847552,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 3,
+    "frames": 1.8384553958484802,
+    "kind": "slip",
+    "levelDb": -0.0064773314279858,
+    "sinceChangeS": null,
+    "slipAtS": 0.2926875,
+    "stepS": 9.575288520044167e-06,
+    "tS": 0.34146614583333335,
+    "words": "block 4 at 0.341 s: the time steps by +9.58 \u00b5s against the clock fit, +1.84 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 41.0,
+  "humInflation": 1.031727246268033,
+  "keptBlocks": 1.4600238239537042,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   0.0009580131420328959,
+   0.0011138218987608991,
+   -0.0009581188180728321,
+   -0.0064773314279858
+  ],
+  "predictedS": 6.670059973990405e-09,
+  "rate": 192000,
+  "refined": true,
+  "sigmaS": 4.146816910091124e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.6838232023477006e-06,
+  "tS": [
+   0.048778645833333335,
+   0.14634114583333332,
+   0.24390364583333332,
+   0.34146614583333335
+  ],
+  "text": "Failed: block 4 at 0.341 s: the time steps by +9.58 \u00b5s against the clock fit, +1.84 frames of 192 kHz (known modulo the tone's cycle, 4680 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 97.6 ms.",
+  "thresholdS": 4.002035984394243e-08,
+  "unreadS": [
+   0.0,
+   0.00975
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 6.505158304617797e-09,
+  "deviationsS": [
+   -2.2790542691863974e-11,
+   -2.4254252332811643e-11,
+   1.6150852785127126e-11,
+   2.6384687869230893e-11,
+   3.6450637727868565e-11
+  ],
+  "dof": 4.0,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.0,
+  "keptBlocks": 4.0,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   6.365056727382308e-08,
+   -4.9485412021046157e-08,
+   0.0,
+   -8.816736620277024e-08,
+   1.6961703571426053e-07
+  ],
+  "predictedS": 3.5511460869620734e-11,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 2.6051212573795014e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.09140625,
+   0.26140625,
+   0.43140625,
+   0.6014062499999999,
+   0.77140625
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 35.5 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 10 ns, so a slip of one frame (20.8 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike. The blocks start where the signal's cycle is flattest and move by whole cycles only, so its first 6.42 ms and last 3.58 ms, each under one cycle of the tone, were not read.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.006416666666666667,
+   0.0035833333333333333
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 5.218580112361825e-08,
+  "deviationsS": [
+   4.314897776972153e-11,
+   -2.202573421501449e-10,
+   1.2542284852464665e-10,
+   5.168550702090257e-11
+  ],
+  "dof": 2.1228070163193022,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 100.0,
+  "humInflation": 1.0000000000000002,
+  "keptBlocks": 2.0624999993642166,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.4244160573990141e-06,
+   -2.636938665960778e-07,
+   2.636938605192829e-07,
+   -1.4595113228194158e-06
+  ],
+  "predictedS": 3.7143893386625583e-10,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.311272412789026e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 3.014194825875346e-08,
+  "tS": [
+   0.04999479166666667,
+   0.14999479166666665,
+   0.24999479166666666,
+   0.3499947916666667
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 371 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 30.1 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [
+   100.0
+  ],
+  "densityVRtHz": 3.7221704352551406e-07,
+  "deviationsS": [
+   -2.1597469623877967e-05,
+   -2.1597469479359573e-05,
+   -2.1597470747910024e-05,
+   2.294372703940612e-05,
+   4.1857907091779425e-05
+  ],
+  "dof": 3.1123446896475637,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [
+   {
+    "block": 3,
+    "frames": 12.183433846271372,
+    "kind": "slip",
+    "levelDb": 0.0,
+    "sinceChangeS": null,
+    "slipAtS": 0.568172000878391,
+    "stepS": 6.345538461599673e-05,
+    "tS": 0.6024973958333333,
+    "words": "block 4 at 0.602 s: the time steps by +63.5 \u00b5s against the clock fit, +12.2 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip"
+   }
+  ],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 100.0,
+  "humInflation": 1.0059330460200402,
+  "keptBlocks": 2.6976918360647,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -0.0008443714754743142,
+   0.0013918464533954835,
+   0.00027738244039717913,
+   0.0,
+   -0.0007871539866733925
+  ],
+  "predictedS": 2.0381256701063744e-09,
+  "rate": 192000,
+  "refined": true,
+  "sigmaS": 2.7121397904001347e-05,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0387903886948485e-07,
+  "tS": [
+   0.09249739583333333,
+   0.2624973958333333,
+   0.43249739583333335,
+   0.6024973958333333,
+   0.7724973958333333
+  ],
+  "text": "Failed: block 4 at 0.602 s: the time steps by +63.5 \u00b5s against the clock fit, +12.2 frames of 192 kHz (known modulo the tone's cycle, 1920 frames): a slip. The record is to be taken again or the block dropped. The clock fit was refined on the blocks with the flagged ones taken out: a fit made over the same record takes part of what they hold into its ratio and drift. The mains multiple at 100 Hz (2 \u00d7 50 Hz) lies within the record's resolution of the tone, so it is read as part of the tone and not taken off: it turns by no more than 0.1 of a cycle against the tone over the record, so it moves every block nearly alike.",
+  "thresholdS": 1.2228754020638246e-08,
+  "unreadS": [
+   0.0075,
+   0.0725
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.1695,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 6.4780443714689064e-09,
+  "deviationsS": [
+   -9.139920719940161e-07,
+   -9.139925731140308e-07,
+   -9.139939992837178e-07,
+   -9.139945125399961e-07,
+   -9.139893381474066e-07,
+   -9.139944253298814e-07,
+   -9.139944562168496e-07,
+   6.430802486549106e-06
+  ],
+  "dof": 5.58491271022257,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 7,
+    "frames": 0.35255018593693466,
+    "kind": "slip",
+    "levelDb": -0.04222287296392916,
+    "sinceChangeS": null,
+    "slipAtS": 1.2605000000000002,
+    "stepS": 7.344795540352805e-06,
+    "tS": 1.3452395833333335,
+    "words": "block 8 at 1.35 s: the time steps by +7.34 \u00b5s against the clock fit, +0.353 frames of 48 kHz (known modulo the tone's cycle, 48.1 frames): a slip"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 997.0,
+  "humInflation": 1.3856358361076648,
+  "keptBlocks": 7.0,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   2.852762124977666e-07,
+   -1.0303952928312869e-07,
+   7.379712243521436e-08,
+   2.6476584740024666e-07,
+   -7.379712402653751e-08,
+   3.471084033098988e-07,
+   -1.5042379766752247e-07,
+   -0.04222294676105313
+  ],
+  "predictedS": 4.181418095829728e-12,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 2.429066274770975e-06,
+  "sinceChangeS": null,
+  "singleClock": true,
+  "smallestSlipS": 2.008370301363066e-09,
+  "tS": [
+   0.15873958333333332,
+   0.32823958333333336,
+   0.49773958333333335,
+   0.6672395833333333,
+   0.8367395833333333,
+   1.0062395833333333,
+   1.1757395833333335,
+   1.3452395833333335
+  ],
+  "text": "Failed: block 8 at 1.35 s: the time steps by +7.34 \u00b5s against the clock fit, +0.353 frames of 48 kHz (known modulo the tone's cycle, 48.1 frames): a slip. The record is to be taken again or the block dropped. These blocks end where the record ends: read from its start, they left its last 74 ms unread.",
+  "thresholdS": 1e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.09930208333333333,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 4.6343644508265475e-08,
+  "deviationsS": [
+   -1.4992247194102845e-10,
+   -1.4152396663168621e-11,
+   2.6561800587427707e-11,
+   1.3751472787428216e-10
+  ],
+  "dof": 2.160084995098934,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 997.0,
+  "humInflation": 1.0,
+  "keptBlocks": 2.081992230919176,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   -7.354692277957347e-06,
+   -4.410303651616342e-06,
+   4.410301414192525e-06,
+   6.876588711704423e-06
+  ],
+  "predictedS": 3.320155577803642e-11,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 1.0282614885937851e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 3.014194825875346e-08,
+  "tS": [
+   0.04984375,
+   0.14914583333333334,
+   0.24844791666666666,
+   0.34775
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 33.2 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 30.1 ns, so a slip of one frame (10.4 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 99.3 ms. The blocks start where the signal's cycle is flattest and move by whole cycles only, so its first 198 \u00b5s and last 583 \u00b5s, each under one cycle of the tone, were not read.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.00019791666666666666,
+   0.0005833333333333334
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.16951041666666666,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 3.1602512063813216e-07,
+  "deviationsS": [
+   -7.440477662604596e-11,
+   -1.819072541951247e-10,
+   2.4509314697291316e-10,
+   -1.763851110356541e-10,
+   1.8760335359788348e-10
+  ],
+  "dof": 2.790120428690903,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 997.0,
+  "humInflation": 1.334079869175743,
+  "keptBlocks": 2.7091602486029966,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.7929789013859057e-05,
+   -9.395004664312716e-06,
+   0.0,
+   -8.60108262502511e-06,
+   2.1025970838655964e-05
+  ],
+  "predictedS": 2.0014954840023126e-10,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 1.8166105597122354e-10,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 6.252038388132242e-08,
+  "tS": [
+   0.08475260416666666,
+   0.25426302083333335,
+   0.4237734375,
+   0.5932838541666666,
+   0.7627942708333333
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 200 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 62.5 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ },
+ {
+  "blockS": 0.1,
+  "blocks": 4,
+  "coincidentHz": [],
+  "densityVRtHz": 6.609541740765835e-09,
+  "deviationsS": [
+   -8.004447739842377e-06,
+   -8.004447717422554e-06,
+   3.723525383147141e-06,
+   1.2828882808411136e-05
+  ],
+  "dof": 2.9999999999999543,
+  "fitShare": 0.0,
+  "fitted": 0,
+  "flagged": [
+   {
+    "block": 2,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -0.6784552271820539,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": null,
+    "tS": 0.24998958333333332,
+    "words": "block 3 at 0.25 s reads \u22120.678 dB against the blocks round it: a block that differs from its neighbours"
+   }
+  ],
+  "frameS": 2.0833333333333333e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.0000000875838606,
+  "keptBlocks": 3.0000000000000004,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   1.325694806048088e-07,
+   -1.325694816638397e-07,
+   -0.6784552271820539,
+   3.9791285001403963e-07
+  ],
+  "predictedS": 7.840707152244218e-13,
+  "rate": 48000,
+  "refined": false,
+  "sigmaS": 8.75481642114366e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 1.0041851506815329e-08,
+  "tS": [
+   0.04998958333333333,
+   0.14998958333333334,
+   0.24998958333333332,
+   0.34998958333333335
+  ],
+  "text": "Failed: block 3 at 0.25 s reads \u22120.678 dB against the blocks round it: a block that differs from its neighbours. The record is to be taken again or the block dropped. The record holds fewer than 4 blocks of 170 ms, so it was read in 4 blocks of 100 ms.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 5,
+  "coincidentHz": [],
+  "densityVRtHz": 4.634590351123217e-08,
+  "deviationsS": [
+   -9.695152013770878e-07,
+   -9.695094987418185e-07,
+   -9.695110549623275e-07,
+   -9.695120067118343e-07,
+   4.62714278707951e-06
+  ],
+  "dof": 3.475245622312092,
+  "fitShare": 1.0,
+  "fitted": 1,
+  "flagged": [
+   {
+    "block": 4,
+    "frames": null,
+    "kind": "gap",
+    "levelDb": -1.4918332653546398,
+    "sinceChangeS": null,
+    "slipAtS": null,
+    "stepS": 5.596654727527777e-06,
+    "tS": 0.8449947916666666,
+    "words": "block 5 at 0.845 s reads \u22121.49 dB against the blocks round it, and its timing is off the rest by +5.6 \u00b5s (+0.537 frames of 96 kHz): a block that differs from its neighbours in level and timing. Nothing was recorded beyond the record's end, so a lasting shift in timing cannot be ruled out"
+   }
+  ],
+  "frameS": 1.0416666666666666e-05,
+  "freqHz": 6000.0,
+  "humInflation": 1.000000883616269,
+  "keptBlocks": 3.2670419523874763,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   2.4539350169831125e-06,
+   8.623697403048414e-07,
+   -1.8151739990144252e-06,
+   0.0,
+   -1.4918332653546398
+  ],
+  "predictedS": 4.2166834316213305e-12,
+  "rate": 96000,
+  "refined": false,
+  "sigmaS": 2.2436694936075754e-06,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.0220563297567597e-08,
+  "tS": [
+   0.16499479166666667,
+   0.3349947916666667,
+   0.5049947916666666,
+   0.6749947916666666,
+   0.8449947916666666
+  ],
+  "text": "Failed: block 5 at 0.845 s reads \u22121.49 dB against the blocks round it, and its timing is off the rest by +5.6 \u00b5s (+0.537 frames of 96 kHz): a block that differs from its neighbours in level and timing. Nothing was recorded beyond the record's end, so a lasting shift in timing cannot be ruled out. The record is to be taken again or the block dropped. These blocks end where the record ends: read from its start, they left its last 80 ms unread.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "failed"
+ },
+ {
+  "blockS": 0.17,
+  "blocks": 8,
+  "coincidentHz": [],
+  "densityVRtHz": 3.1696587588726995e-07,
+  "deviationsS": [
+   -1.8535826439967735e-11,
+   -1.6326043532659557e-11,
+   -8.180732579055019e-12,
+   -1.7694054706568965e-11,
+   5.8888612045947705e-12,
+   1.4087056248063653e-11,
+   -5.720308068535492e-12,
+   4.648105931234536e-11
+  ],
+  "dof": 5.685031734060194,
+  "fitShare": 1.0,
+  "fitted": 2,
+  "flagged": [],
+  "frameS": 5.208333333333333e-06,
+  "freqHz": 6000.0,
+  "humInflation": 1.000000300834671,
+  "keptBlocks": 5.404751090004268,
+  "label": "clock, DAC plus analyzer",
+  "levelDb": [
+   4.196872302715031e-06,
+   1.3215246039125232e-05,
+   -6.817079259415373e-06,
+   -4.247463585442622e-06,
+   -1.423562884039736e-05,
+   -4.1968743276794536e-06,
+   8.25919370558978e-06,
+   5.450835494752605e-06
+  ],
+  "predictedS": 2.8838438170191798e-11,
+  "rate": 192000,
+  "refined": false,
+  "sigmaS": 2.0665354932688005e-11,
+  "sinceChangeS": null,
+  "singleClock": false,
+  "smallestSlipS": 2.556374486312579e-08,
+  "tS": [
+   0.08499739583333334,
+   0.2549973958333333,
+   0.42499739583333335,
+   0.5949973958333333,
+   0.7649973958333334,
+   0.9349973958333333,
+   1.1049973958333332,
+   1.2749973958333334
+  ],
+  "text": "Confirmed: no block departs from the clock fit by more than 5 ns (six times the scatter of 28.8 ps the tone predicts, or the 5 ns floor); the smallest slip the record could show is 25.6 ns, so a slip of one frame (5.21 \u00b5s) would have shown at every place tried: 16 places evenly in each block, and between neighbouring places where a slip needs the most, none within half a block of the blocks' ends.",
+  "thresholdS": 5e-09,
+  "unreadS": [
+   0.0,
+   0.0
+  ],
+  "word": "confirmed"
+ }
+]

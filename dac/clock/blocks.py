@@ -614,7 +614,8 @@ def _band_limited(x: np.ndarray, fs: int) -> Tuple[np.ndarray, int]:
     it reads whole are given. A capture that reaches no higher than LOWPASS_STOP_HZ, or is shorter than the filter, is given as it is."""
     if fs / 2.0 <= _FL.LOWPASS_STOP_HZ:
         return x, 0
-    a = _FL.LOWPASS_STOP_DB + 20.0 * math.log10(2.0)     # (the formulas are near, not exact: designed 6 dB further down)
+    a = _FL.LOWPASS_STOP_DB + 20.0 * math.log10(12.0)    # (designed 22 dB further down: its ripple in the band is the
+    #                                                       same share, and the tone's gain then stays within 1e-4 of 1)
     half = int(math.ceil((a - 7.95) / (2.285 * 2.0 * math.pi * (_FL.LOWPASS_STOP_HZ - _FL.LOWPASS_EDGE_HZ) / fs) / 2.0))
     if len(x) <= 2 * half:
         return x, 0
@@ -959,18 +960,26 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
             end = read(x_all[s:s + nb * blk], _shifted(fit_all, s), s / float(fs))
             covered = s + nb * blk
             if end.word == "failed" or (rep.word == "confirmed" and end.word != "confirmed"):
-                end.text += (f" These blocks end where the record ends: read from its start, they left its last "
-                             f"{_t(left_over / float(fs))} unread.")
+                if trim:
+                    end.text += (f" These blocks end {_t(trim / float(fs))} before the record's end, the last the "
+                                 f"low-pass gives: read from the start, they left {_t(left_over / float(fs))} more unread.")
+                else:
+                    end.text += (f" These blocks end where the record ends: read from its start, they left its last "
+                                 f"{_t(left_over / float(fs))} unread.")
                 rep = end
             elif rep.word == "confirmed" and end.smallest_slip_s > rep.smallest_slip_s:
                 rep = end
     unread = (trim + k_start, given - trim - covered)
     rep.band_limited = trim > 0
     rep.unread_s = (unread[0] / float(fs), unread[1] / float(fs))
-    if rep.word == "confirmed" and k0 is not None and max(unread) >= 1:
-        rep.text += (f" The blocks start where the signal's cycle is flattest and move by whole cycles only, so its "
-                     f"first {_t(rep.unread_s[0])} and last {_t(rep.unread_s[1])}, each under one cycle of the tone, "
-                     f"were not read.")
+    if rep.word == "confirmed" and trim:                  # (what the filter cut is no part of a cycle: said on its own)
+        rep.text += (f" The first and last {_t(trim / float(fs))} of the record were not read: the low-pass needs that "
+                     f"much of the record at each end.")
+    if rep.word == "confirmed" and k0 is not None and max(unread) - trim >= 1:
+        rep.text += (f" The blocks start where the signal's cycle is flattest and move by whole cycles only, so "
+                     f"{'the first' if trim else 'its first'} {_t((unread[0] - trim) / float(fs))} and last "
+                     f"{_t((unread[1] - trim) / float(fs))}{' of the rest' if trim else ''}, each under one cycle of the "
+                     f"tone, were not read.")
     return rep
 
 
