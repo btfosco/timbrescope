@@ -172,6 +172,22 @@ def test_blocks_that_stop_where_the_low_pass_does_do_not_claim_the_records_end()
     assert f"These blocks end {BK._t(half / FS)} before the record's end" in rep.text
 
 
+def test_aligned_blocks_say_what_the_low_pass_took_and_what_their_cycles_left():
+    """A square's blocks move by whole cycles, so read up to the end they still stop short of the filter's last sample."""
+    n = int(1.43 * FS)
+    x, own = _square(n + 200)
+    k = np.arange(n)
+    x = np.where(k >= n - int(0.02 * FS), x[k + 40], x[k])               # (a break in the last frames only the second reading holds)
+    fit = dataclasses.replace(F.unity(FS, FS), rate=CARRIER)
+    rep = BK.block_check(x, FS, 100.0, fit, rate=CARRIER, own=own, band_limited=True)
+    cut = BK._band_limited(np.zeros(4001), FS)[1] / FS
+    rest = rep.unread_s[1] - cut
+    assert rep.word == "failed" and 1.0 / FS < rest < 0.01, (rep.text, rest)
+    assert f"These blocks end {BK._t(cut + rest)} before the record's end" in rep.text, rep.text
+    assert f"the low-pass needs the last {BK._t(cut)}" in rep.text and f"leave {BK._t(rest)} before that" in rep.text, rep.text
+    assert "the last the low-pass gives" not in rep.text, rep.text
+
+
 # ---- a PCM record: words and figures as before the band limit ------------------------------------------------------------
 
 BEFORE = Path(__file__).parent / "data" / "dac_block_check_pcm_before.json"

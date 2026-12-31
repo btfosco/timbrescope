@@ -960,7 +960,13 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
             end = read(x_all[s:s + nb * blk], _shifted(fit_all, s), s / float(fs))
             covered = s + nb * blk
             if end.word == "failed" or (rep.word == "confirmed" and end.word != "confirmed"):
-                if trim:
+                rest = len(x_all) - covered
+                if trim and rest >= 1:                  # (whole cycles of the tone do not reach the filter's last sample)
+                    end.text += (f" These blocks end {_t((trim + rest) / float(fs))} before the record's end: the low-pass needs "
+                                 f"the last {_t(trim / float(fs))} of it, and the blocks, which move by whole cycles of the tone "
+                                 f"only, leave {_t(rest / float(fs))} before that. Read from the start, they left "
+                                 f"{_t(left_over / float(fs))} there.")
+                elif trim:
                     end.text += (f" These blocks end {_t(trim / float(fs))} before the record's end, the last the "
                                  f"low-pass gives: read from the start, they left {_t(left_over / float(fs))} more unread.")
                 else:
