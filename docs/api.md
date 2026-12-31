@@ -3529,7 +3529,8 @@ or conversion to DSD; shown and used only with test files and `player` `"I play 
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` (in Hz, DSD64 to DSD1024 in both families) and
 `transport` (DoP: only the demo's two DSD-capable DACs take it, one to DSD128 and one to DSD512; a real audio device is
 refused DSD at every rate, since the program can't know that a DAC decodes DoP, and DSD1024 is refused over DoP
-everywhere, both with `dac_format_not_offered`), `dsdFile` (`DSF`, the default, or `DSDIFF`: the file DSD test files are
+everywhere, both with `dac_format_not_offered`; with test files their player decides, so the setting is not used there and is
+not shown or listed), `dsdFile` (`DSF`, the default, or `DSDIFF`: the file DSD test files are
 written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for

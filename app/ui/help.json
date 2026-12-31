@@ -4068,8 +4068,8 @@
   "dac_transport": {
    "title": "DSD transport",
    "paras": [
-    "DoP (DSD over PCM): each 24-bit frame carries a marker in its top 8 bits and 16 DSD bits under it, the markers alternating 0x05 and 0xFA. A DAC switches to DSD after 32 unbroken markers and back on one missing, so the path must be exact: after any volume change or rate conversion the DAC plays the stream as PCM, a hiss near −50 dBFS with the test tone about 54 dB low, and the DoP check says so.",
-    "The program sends DoP only to the two DSD-capable DACs of the demo, up to DSD512. It refuses DSD to an audio device of this computer at every rate, because it can’t know that the DAC decodes DoP. With File playback the player of the files decides how the DSD reaches the DAC, so the results do not say DoP, and the check of the decoded tone is called DSD decoding.",
+    "DoP (DSD over PCM): each 24-bit frame carries a marker in its top 8 bits and 16 DSD bits under it, the markers alternating 0x05 and 0xFA. A DAC switches to DSD after 32 unbroken markers and back on one missing, so the path must be exact: after any volume change or rate conversion the DAC plays the stream as PCM, a hiss near −50 dBFS with the test tone about 54 dB low, and the DSD decoding check says so.",
+    "The program sends DoP only to the two DSD-capable DACs of the demo, up to DSD512. It refuses DSD to an audio device of this computer at every rate, because it can’t know that the DAC decodes DoP. With File playback the player of the files decides how the DSD reaches the DAC, so this setting is not shown there and the results do not say DoP.",
     "Native DSD is reserved for later; it is not on offer."
    ]
   },

@@ -827,7 +827,9 @@ SCHEMA["dac"] = {
     # stream's (a 16-bit DAC fed 24-bit words). 0: not stated (the word length the path check found stands in)
     "inputBits": N("run", 0, "DUT input word length (0: not entered)", 0, DAC_INPUT_BITS_MOST, "bits", "dac_input_bits", relevant=_pcm),
     "dsdRate": E("run", _DT.DSD_RATES[0], "DSD rate", _DT.DSD_RATES, "dac_dsd_rate", "Hz", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
-    "transport": E("run", "DoP", "DSD transport", ("DoP",), "dac_transport", relevant=_dsd),   # [DoP 1.1 §2; design 4.4]
+    # [DoP 1.1 §2; design 4.4]; test files travel as their player decides, so it is not a setting of such a run
+    "transport": E("run", "DoP", "DSD transport", ("DoP",), "dac_transport",
+                   relevant=cond('format == "DSD" and source != "Test files"', lambda g: _dsd(g) and g.get("source") != "Test files")),
     # [design 4.3, 5.5]: DSD file format DSF [DSF 1.01] or DSDIFF [DSDIFF 1.5]
     "dsdFile": E("run", "DSF", "DSD file format", ("DSF", "DSDIFF"), "dac_dsd_file", relevant=_dsd),
     "dither": E("run", "Triangular", "Dither", ("Triangular", "Off"), "dac_dither", relevant=_pcm),   # [AES17 3.13, 5.1.3]

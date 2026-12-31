@@ -754,7 +754,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |
 | `inputBits` | DUT input word length (0: not entered) | 0 … 32 | `0` | bits | run | format == "PCM" |
 | `dsdRate` | DSD rate | 2822400, 3072000, 5644800, 6144000, 11289600, 12288000, 22579200, 24576000, 45158400, 49152000 | `2822400` | Hz | run | format == "DSD" |
-| `transport` | DSD transport | "DoP" | `"DoP"` |  | run | format == "DSD" |
+| `transport` | DSD transport | "DoP" | `"DoP"` |  | run | format == "DSD" and source != "Test files" |
 | `dsdFile` | DSD file format | "DSF", "DSDIFF" | `"DSF"` |  | run | format == "DSD" |
 | `dither` | Dither | "Triangular", "Off" | `"Triangular"` |  | run | format == "PCM" |
 | `zero` | Digital zero | "Dither alone (AES17)", "All-zero codes", "Both" | `"Both"` |  | run | format == "PCM" |

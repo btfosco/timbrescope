@@ -59,7 +59,8 @@
     return row ? row.default : f.default;
   };
   // What step i may play, over every choice of which other steps run (recipes.may_play, sources: one rule, and one test holds both to
-  // it): {generator, dac, source: the DAC's source it may have, by: the other steps that set one}. Its own Signal source, else that of
+  // it): {generator, dac, source: the DAC's source it may have, by: the other steps that set one,
+  // files: every source it may have is test files}. Its own Signal source, else that of
   // a step before it, or the project's: a step that is turned off or skipped sets nothing. In a run of more than one round a step after
   // it counts too; and one whose result it uses runs whenever it does, so nothing from before that one reaches it
   const sourceOf = (st) => { const v = ((st.settings || {}).dac || {}).source; return v === undefined || isTok(v) ? null : v; };
@@ -75,8 +76,7 @@
   };
   C.mayPlay = (c, i) => {
     const d = c.draft, steps = d.steps, m = steps[i].meas, own = sourceOf(steps[i]), page = QA.S.server.project ? ((QA.S.server.settings || {}).dac || {}).source : '';
-    if (QA.DAC_ONLY.indexOf(m) >= 0) return { generator: false, dac: true, source: null, by: [] };
-    if (QA.DAC_CAPABLE.indexOf(m) < 0) return { generator: true, dac: false, source: null, by: [] };
+    if (QA.DAC_ONLY.indexOf(m) < 0 && QA.DAC_CAPABLE.indexOf(m) < 0) return { generator: true, dac: false, source: null, by: [], files: false };
     const rounds = !!d.everyFormat || Object.keys(d.levels || {}).some((n) => !d.levels[n].switch && (d.levels[n].choices || []).length > 1), sure = uses(steps, i), by = [];
     let all = own !== null ? [own] : [];
     if (own === null) {
@@ -84,7 +84,9 @@
       while (--k >= 0) if (k !== i && sourceOf(steps[k]) !== null) { by.unshift(k); all.push(sourceOf(steps[k])); if (!rounds && sure.indexOf(k) >= 0) break; }
       if (k < 0) all = all.concat([page]);
     }
-    return { generator: all.some((x) => !digital(x)), dac: all.some(digital), source: all.find(digital) || null, by };
+    const files = all.every((x) => x === 'Test files');       // (their player then decides how DSD travels: recipes.not_used)
+    if (QA.DAC_ONLY.indexOf(m) >= 0) return { generator: false, dac: true, source: null, by: [], files };
+    return { generator: all.some((x) => !digital(x)), dac: all.some(digital), source: all.find(digital) || null, by, files };
   };
   const runs = (f) => !!f && (f.kind === 'run' || f.kind === 'analysis');
   const sentence = (t) => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?…]$/.test(s) ? '' : '.') : ''; };
@@ -469,6 +471,7 @@
     // set one of the project's
     // (sure: it runs with one whatever the other steps do. Where that hangs on them, `either`: the settings of both are shown)
     const last = c.setups.get(step), kept = last && last.meas === m ? last.setup : null, may = C.mayPlay(c, i), dac = may.dac, sure = !may.generator, either = may.generator && dac;
+    const filesChoose = (g, k) => g === 'dac' && k === 'transport' && may.files;
     const mineOf = (g, k) => projectOwn(g, k) && (g === m || (g === 'dac' && dac));
     const setBy = (g, k) => (kept && !stated(g, k) ? kept.setBy[g + '.' + k] || null : earlier(c, i, g, k));
     const P = QA.S.server.settings, none = !QA.S.server.project, SS = C.merged(c, i);
@@ -503,7 +506,7 @@
       // the measurement's own Generator level, in dBV, sets the analyzer's outputs, which play nothing in a step that runs with a
       // DAC (engine.needs_tone, settings.dac_own_reads): not shown where the step runs with one whatever the other steps do
       // (recipes.not_used). A value that a file states stays in the file, and no reset takes it out
-      unused(g, k) { return sure && m !== 'dac' && g === m && k === 'level'; },
+      unused(g, k) { return (sure && m !== 'dac' && g === m && k === 'level') || filesChoose(g, k); },
       // (the analyzer's generator plays nothing in this step for certain: no figure is worked out from its level)
       silent: sure && m !== 'dac',
       // the block From project: how the bench is wired, what is on it and the analyzer's rate, which no control here sets, and
@@ -527,9 +530,9 @@
         return out;
       },
       // what the step's file sets that no card here shows (drawn: the settings that one does)
-      also(drawn) {
+      also(drawn) {                                    // (nor DSD transport, where the files' player chooses it)
         const list = [];
-        Object.keys(own).forEach((g) => { if (isTok(own[g])) Object.keys(own[g]).forEach((k) => { if (!drawn[g + '.' + k] && !(g === m && neverSet(g, k))) list.push(((sch(g)[k] || {}).label || k) + ' ' + shownAs(g, k, own[g][k])); }); });
+        Object.keys(own).forEach((g) => { if (isTok(own[g])) Object.keys(own[g]).forEach((k) => { if (!drawn[g + '.' + k] && !(g === m && neverSet(g, k)) && !filesChoose(g, k)) list.push(((sch(g)[k] || {}).label || k) + ' ' + shownAs(g, k, own[g][k])); }); });
         return list.length ? 'Also set by this step, saved as it came: ' + list.join(', ') + '.' : '';
       },
       token(g, k) {

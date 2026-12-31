@@ -13,6 +13,8 @@ from app import dacsource as DS
 from app import dsdfiles as DF
 from app import engine as E
 from app import reanalyse as RA
+from app import recipes as RC
+from app import report as RP
 from app import settings as ST
 from app import shown as SH
 from dac import names as NM
@@ -100,6 +102,26 @@ def test_a_run_over_dop_and_one_of_pcm_keep_every_word(ctl):
         _, res = saved_run({}, fmt, route)
         assert DF.today(copy.deepcopy(res)) == res and not (fmt.startswith("DSD") and DF.played(res))
     assert DF.run_format("DSD64 (2.8224 MHz) over DoP", None) == "DSD64 (2.8224 MHz) over DoP"
+
+
+def test_no_list_of_settings_names_the_dsd_transport_of_a_run_from_test_files():
+    """The setting keeps its value; the report's settings, a sequence's changes and the API's words leave it out where
+    the player of the files makes the choice, and name it as before for an audio device."""
+    f = ST.SCHEMA["dac"]["transport"]
+    assert f.relevant.when == 'format == "DSD" and source != "Test files"' and f.choices == ("DoP",)
+    for route, said in (("Audio device", True), ("Test files", False)):
+        s = ST.defaults()
+        s["dac"].update(source=route, format="DSD", device=SLOW)
+        assert s["dac"]["transport"] == "DoP"
+        for meas in ("dac", "thd"):
+            rec = {"settings": s, "results": saved_run(s, "DSD64 (2.8224 MHz) over DoP", route)[1]}
+            assert ("DSD transport DoP" in RP._dac_settings_text(rec, meas)) is said, (route, meas)
+            assert (["DSD transport", "DoP"] in RP._setting_parts(rec, meas)) is said, (route, meas)
+            draft = {"name": "x", "steps": [{"meas": meas, "settings": {"dac": {"transport": "DoP"}}}]}
+            keys = [e["key"] for e in RC.changes(draft, project=s)["fromDefaults"]]
+            assert ("transport" in keys) is said, (route, meas)
+            draft["steps"][0]["settings"]["dac"]["source"] = "Test files"         # (the step's own source goes before the project's)
+            assert "transport" not in [e["key"] for e in RC.changes(draft, project=s)["fromDefaults"]]
 
 
 def test_format_words_and_the_folders_of_a_set():

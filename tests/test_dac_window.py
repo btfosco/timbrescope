@@ -447,6 +447,28 @@ def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     assert 'data-set="jtest.bits"' in ans["jtest"]
 
 
+def test_the_dsd_transport_is_a_row_for_an_audio_device_alone(app):
+    """With File playback the player of the files decides how the DSD travels: no row offers "DoP" beside the line that
+    says so, on the DAC page or in a step of a sequence."""
+    c, ctl, tmp = app
+    c.set(dac={"source": "Audio device", "device": "sim-dsd", "format": "DSD"})
+    ans = window_js(tmp, """
+      var S = QA.S.server.settings, out = {};
+      var step = function (m) { QA.creator.open({}); var d = QA.S.ui.creator.draft; d.steps[0].meas = m; d.steps[0].settings = { dac: { transport: 'DoP' } };
+        var v = QA.creator.view(); QA.creator.close(); return v; };
+      var all = function () { return { dac: QA.panels('dac'), check: step('dac'), thd: step('thd') }; };
+      out.device = all(); S.dac.source = 'Test files'; out.files = all(); S.dac.player = 'I play them'; out.person = all();
+      return out;""", ctl.state(), c.schema())
+    for page in ("dac", "check", "thd"):
+        dev, files, person = (html.unescape(ans[k][page]) for k in ("device", "files", "person"))
+        for text in (dev, files, person):
+            assert 'data-set="dac.dsdRate"' in text, page
+        assert "DSD transport" in dev and 'data-set="dac.transport"' in dev, page
+        for text in (files, person):
+            assert "DSD transport" not in text and 'data-set="dac.transport"' not in text and "dac_transport" not in text, page
+            assert "The player decides how it reaches the DAC" in text, page
+
+
 def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_app_allows_it(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "device": "sim-dsd"})

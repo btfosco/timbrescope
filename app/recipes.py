@@ -1425,8 +1425,11 @@ def may_play(steps: Any, i: int, settings: dict, rounds: bool = True) -> Tuple[b
 def not_used(steps: Any, i: int, settings: Optional[dict], g: str, k: str, rounds: bool = True) -> bool:
     """Whether a setting that step `i` states does nothing there whatever the other steps do, so that the sequence editor
     does not show it, list it or reset it (it stays in the file as it came): the measurement's own Generator level, in dBV, of a
-    step that never plays the analyzer's generator (may_play), for which the analyzer's outputs play nothing (engine.needs_tone)."""
+    step that never plays the analyzer's generator (may_play), for which the analyzer's outputs play nothing (engine.needs_tone);
+    and DSD transport where the step always plays from test files, whose player makes that choice."""
     m = steps[i].get("meas")
+    if (g, k) == ("dac", "transport"):
+        return sources(steps, i, settings or {}, rounds) == ["Test files"]
     return settings is not None and k == "level" and g == m and m != "dac" and not may_play(steps, i, settings, rounds)[0]
 
 
