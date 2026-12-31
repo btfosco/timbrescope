@@ -72,6 +72,16 @@ def test_every_script_imports_and_says_what_it_remakes(mods):
         assert "/Users/" not in text and "/private/" not in text and "/tmp/" not in text, f.name
 
 
+@pytest.mark.parametrize("name", ["measure_levels", "profile_checks"])
+def test_the_help_of_a_long_script_says_how_long_and_through_the_batch_queue(mods, name, capsys):
+    with pytest.raises(SystemExit) as e:
+        mods[name].main(["--help"])                                  # (prints and ends before anything is computed)
+    said = " ".join(capsys.readouterr().out.split())
+    assert e.value.code == 0
+    assert "Send one job a profile to the batch queue, each with one core" in said, said
+    assert "minutes a profile at DSD64" in said, said
+
+
 def test_the_probe_is_the_compiled_loop_bit_for_bit_and_stops_at_an_early_clip(mods):
     pr = mods["profile_probe"]
     prof = P.profile(*CHEAP)
