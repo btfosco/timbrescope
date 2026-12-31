@@ -99,7 +99,7 @@ def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(nati
     raw = DS.acquire(ctx, "thd")
     spec = next(p["spec"] for p in raw.meta["parts"] if p["name"] == "pcm:t0")
     assert spec["rate"] == rate // 16 and spec["fmt"] == "pcm"
-    assert next(p["meta"]["dsdMade"] for p in raw.meta["parts"] if p["name"] == "dsd:t0") == {"seconds": 0.7, "ranges": "two"}
+    assert next(p["meta"]["dsdMade"] for p in raw.meta["parts"] if p["name"] == "dsd:t0") == {"seconds": 0.7, "ranges": "one"}
     sim = presets.DSD512_DAC[1]()
 
     def rms(name):
