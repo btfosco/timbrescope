@@ -1280,11 +1280,16 @@
       R.pick('dac', 'zero', 'Digital zero', choicesOf('dac', 'zero'), 'dac_zero'));
     } else {
       const dop = (r) => +r / 16;                    // DoP carries 16 one-bit samples of a channel in each 24-bit PCM frame [DoP 1.1 §2]
-      const dopOk = (r) => !dev || (!!dev.dop && (dev.rates || []).indexOf(dop(r)) >= 0);
-      rows.push(R.pick('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
+      // test files are written at every rate, and their player decides how they are sent; DSD1024 is never sent as DoP
+      // by the program, whatever the device lists
+      const files = d.source === 'Test files', tooFast = (r) => !files && dop(r) > QA.DOP_MOST_HZ;
+      const dopOk = (r) => !tooFast(r) && (!dev || (!!dev.dop && (dev.rates || []).indexOf(dop(r)) >= 0));
+      rows.push(R.pick('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : tooFast(r) ? ' (File playback only)' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
         // (the PCM rate that carries it is one that the device does not list: the run would be refused)
-        { fact: 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)), warn: dev && dev.dop && !dopOk(d.dsdRate) ? dev.name + ' doesn’t list ' + kHz(dop(d.dsdRate)) + ', the PCM rate that carries ' + QA.dsdName(+d.dsdRate) + '.' : '' }),
-      R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport'),
+        { fact: files ? 'The player decides how it reaches the DAC' : tooFast(d.dsdRate) ? '' : 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)),
+          warn: tooFast(d.dsdRate) ? QA.dsdName(+d.dsdRate).split(' ')[0] + ' isn’t sent over DoP. File playback writes it.'
+            : dev && dev.dop && !dopOk(d.dsdRate) ? dev.name + ' doesn’t list ' + kHz(dop(d.dsdRate)) + ', the PCM rate that carries ' + QA.dsdName(+d.dsdRate) + '.' : '' }),
+      R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport', files ? { fact: 'For an audio device: a file’s player makes this choice' } : {}),
       ...(page === 'dac' && d.source !== 'Test files' ? [] : [R.pick('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file')]),
       R.pick('dac', 'profile', 'DSD modulator', choicesOf('dac', 'profile'), 'dac_profile', profileHint()),
       R.pick('dac', 'modDither', 'Modulator dither', choicesOf('dac', 'modDither'), 'dac_profile'));
