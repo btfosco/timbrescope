@@ -105,6 +105,7 @@ _SLUG = re.compile(r"[^a-z0-9]+")
 # The names this program gives a set's files (FileSink._path_for): only such a file, listed in a manifest of its own,
 # is ever removed when a set is written again: a manifest.json of someone else's could otherwise name their own files.
 _OWN_NAME = re.compile(r"[0-9]{4}-[a-z0-9-]{1,40}\.(wav|dsf|dff)")
+_EXTENSIONS = {"wav": "wav", "dsf": "dsf", "dsdiff": "dff"}  # and each container's own ending
 IN_THE_WAY = "files_in_the_way"       # the refusal's code: a file in the folder that is not this program's set
 _STAGE_PREFIX = ".timbrescope-"       # a file or folder of this program's own while a set is written (hidden, and
                                       # never of the set's own form, so never taken for a file of a set)
@@ -436,8 +437,8 @@ def earlier_set(folder: Union[str, Path]) -> Optional[Manifest]:
     """The set this program wrote earlier into `folder` (its manifest), or None when the folder has no manifest. A
     manifest is taken as this program's only when it carries the set's own marks: a JSON object of this program's
     version (MANIFEST_VERSION or lower) with the header layout the files are written with, every entry a well-formed
-    file entry naming a plain file of the set's own form (NNNN-name.wav, .dsf or .dff) in the folder itself, present,
-    not a link, and holding the bytes its fileDigest records. Anything else is someone's own file: Refused
+    file entry naming a plain file of the set's own form (NNNN-name.wav, .dsf or .dff, as its container says) in the
+    folder itself, present, not a link, and holding the bytes its fileDigest records. Anything else is someone's own file: Refused
     IN_THE_WAY naming it, and nothing in the folder is deleted or written over."""
     folder = Path(folder)
     mp = folder / _MF.MANIFEST_NAME
@@ -459,7 +460,8 @@ def earlier_set(folder: Union[str, Path]) -> Optional[Manifest]:
         raise _in_the_way(mp, "is not a manifest of this program's test files") from None
     names = set()
     for f in man.files:
-        if not _OWN_NAME.fullmatch(str(f.path)) or f.path in names:
+        if (not _OWN_NAME.fullmatch(str(f.path)) or f.path in names
+                or f.path.rpartition(".")[2] != _EXTENSIONS[f.container]):
             raise _in_the_way(mp, f"lists {f.path!r}, which is not one of this program's test files")
         names.add(f.path)
         p = folder / f.path

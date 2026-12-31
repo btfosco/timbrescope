@@ -99,6 +99,24 @@ def with_lead(src: Path, kind: str, seconds: float, folder: Path) -> Path:
     return out
 
 
+def is_dsd_file(path: Path) -> bool:
+    """Whether a file is a DSD file, by its name or by what it holds (the first bytes of a DSF or DSDIFF file)."""
+    path = Path(path)
+    if path.suffix.lower() in (".dsf", ".dff"):
+        return True
+    with open(path, "rb") as fh:
+        return fh.read(4) in (b"DSD ", b"FRM8")
+
+
+def _refuse_dsd(path: Path) -> None:
+    """OpenRefused "not_offered" for a DSD file, on a player that sends PCM: its DoP words, played as PCM through anything
+    that changes them, are loud noise."""
+    if is_dsd_file(path):
+        from dac.errors import OpenRefused
+        from .dacsource import COMPUTER_NO_DSD_WORDS
+        raise OpenRefused("not_offered", COMPUTER_NO_DSD_WORDS, file=Path(path).name)
+
+
 def file_frames(path: Path, container: Optional[str] = None) -> Tuple[np.ndarray, str, int, int]:
     """(frames [n, channels] as int codes, carrier "pcm" or "dop", the rate they play at, their word length) of a test
     file as a player sends it: a WAV's codes; a DSF or DSDIFF file's bits as DoP words, the silence pattern after
@@ -152,7 +170,7 @@ class _Player:
     (reading and writing the file) and is done before the analyzer's record begins and under no lock a Stop needs;
     play() itself only starts what is prepared."""
 
-    plays_dsd = False
+    plays_dsd = False                        # without it a DSD file is refused, before anything opens or plays
 
     def __init__(self, folder: Optional[Path] = None):
         self._root = Path(folder) if folder is not None else None
@@ -188,7 +206,8 @@ class _Player:
         """A private copy of `path` to play (with a lead-in of lead_s seconds of `lead` in front: with_lead; a DSD
         file has none), in the player's own folder. `digest`: the file's bytes as the run took them (the manifest's
         fileDigest); a copy whose bytes are otherwise is refused (ValueError), so a file written again meanwhile never
-        plays as the part. Not under the player's lock: it may take a while."""
+        plays as the part. A DSD file is refused (OpenRefused) by a player that plays none. Not under the player's lock:
+        it may take a while."""
         from dac.files.manifest import file_digest
         src = Path(path)
         with self._lock:
@@ -204,6 +223,12 @@ class _Player:
         if digest and file_digest(snap) != digest:
             snap.unlink(missing_ok=True)
             raise ValueError(f"{src.name} changed after the run took it (its bytes are not the manifest's)")
+        if not self.plays_dsd:
+            try:
+                _refuse_dsd(snap)
+            except BaseException:
+                snap.unlink(missing_ok=True)
+                raise
         out = snap
         played_lead = 0.0
         if lead and float(lead_s) > 0 and src.suffix.lower() == ".wav":
@@ -567,12 +592,19 @@ class DevicePlayer(_Player):
 
     def _start(self, src: Path, gen: int) -> None:
         from dac.sink.base import array_feed
-        frames, carrier, rate, bits = file_frames(src)
+        refused: Optional[BaseException] = None
+        try:
+            _refuse_dsd(src)                   # (prepare refused it already: nothing reaches the device by another way)
+            frames, carrier, rate, bits = file_frames(src)
+        except Exception as e:                 # noqa: BLE001  said by status() below
+            refused = e
         with self._lock:
             if gen != self._gen or self._halted:
                 return
             self._timer = None
             try:
+                if refused is not None:
+                    raise refused
                 if self._fmt != (int(rate), int(bits)):
                     self._hold(rate, bits)
                 self.stream.play(array_feed(frames, bits))
