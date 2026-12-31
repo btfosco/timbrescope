@@ -52,6 +52,80 @@ def _runs(eq: np.ndarray):
     return starts[keep], lengths[keep]
 
 
+class ShiftRuns:
+    """The stretches of a stream that equal the stream shifted by P bits, of a given length or more: exactly the runs
+    _runs(b[:-P] == b[P:]) gives of that length or more, found without comparing every bit at every shift.
+
+    A run of L equal bits holds at least (L - 63) // 64 whole blocks of 64 bits that start at a multiple of 64, one
+    after the other. So with the stream packed 64 bits to a word it is enough to compare every (L - 63) // 64-th word
+    with the 64 bits P further on: a shift with no equal pair there has no run of L or more. Where a pair is equal and
+    a neighbouring pair is too, the run's two ends are read on the bits themselves. Streams of other values than 0 and
+    1, and lengths too short to hold two blocks, are compared bit by bit. (The program's own arrangement; the rule for
+    what counts as a repetition is repetition's.)"""
+
+    def __init__(self, b: np.ndarray):
+        self.b = b
+        self.words: Optional[np.ndarray] = None
+        if b.size >= 128 and int(b.max()) <= 1:
+            pad = -b.size % 64
+            packed = np.packbits(b, bitorder="little")
+            packed = np.concatenate([packed, np.zeros((b.size + pad) // 8 - packed.size + 8, dtype=np.uint8)])
+            self.words = packed.view("<u8").astype(np.uint64)       # one more word of zeros at the end
+
+    def _equal(self, j: np.ndarray, p: int) -> np.ndarray:
+        """Whether the 64 bits from 64 j equal those from 64 j + p, for block numbers j inside the shorter stream."""
+        w, k, s = self.words, j + p // 64, p % 64
+        far = w[k]
+        if s:
+            far = (far >> np.uint64(s)) | (w[k + 1] << np.uint64(64 - s))
+        return w[j] == far
+
+    def _end(self, at: int, p: int, step: int) -> int:
+        """The first place from `at` on, going up (step 1) or down (-1), where the stream and its shift differ, or the
+        place just past the end."""
+        b, n, size = self.b, self.b.size - p, 256
+        while 0 <= at < n:
+            if step > 0:
+                stop = min(n, at + size)
+                d = np.flatnonzero(b[at:stop] != b[at + p:stop + p])
+                if d.size:
+                    return at + int(d[0])
+                at = stop
+            else:
+                lo = max(0, at + 1 - size)
+                d = np.flatnonzero(b[lo:at + 1] != b[lo + p:at + 1 + p])
+                if d.size:
+                    return lo + int(d[-1])
+                at = lo - 1
+            size = min(size * 2, 1 << 20)
+        return at
+
+    def at(self, p: int, need: int):
+        """(starts, lengths) of the runs of `need` or more at shift p, in the stream's order."""
+        n = self.b.size - p
+        every = (need - 63) // 64
+        if self.words is None or every < 2:
+            starts, lengths = _runs(self.b[:-p] == self.b[p:])
+            ok = lengths >= need
+            return starts[ok], lengths[ok]
+        blocks = n // 64
+        j = np.arange(0, blocks, every)
+        j = j[self._equal(j, p)]
+        if j.size:
+            up, down = np.minimum(j + 1, blocks - 1), np.maximum(j - 1, 0)
+            j = j[((up > j) & self._equal(up, p)) | ((down < j) & self._equal(down, p))]
+        starts, lengths, done = [], [], 0
+        for a in (64 * j).tolist():
+            if a < done:
+                continue                                              # inside the run just read
+            lo, hi = self._end(a, p, -1) + 1, self._end(a, p, 1)
+            done = hi
+            if hi - lo >= need:
+                starts.append(lo)
+                lengths.append(hi - lo)
+        return np.array(starts, dtype=np.int64), np.array(lengths, dtype=np.int64)
+
+
 def repetition(bits: np.ndarray, max_period: int, min_length: int = REPEAT_MIN_LENGTH,
                min_copies: int = REPEAT_MIN_COPIES) -> Optional[Dict[str, int]]:
     """Find a stretch equal to itself shifted by P, for P from 1 to ``max_period``.
@@ -74,19 +148,17 @@ def repetition(bits: np.ndarray, max_period: int, min_length: int = REPEAT_MIN_L
         if not isinstance(v, (int, np.integer)) or isinstance(v, bool) or v < 1:
             raise ValueError(f"{name} must be a whole number of 1 or more, not {v!r}")
     b = b.astype(np.uint8, copy=False)
+    runs = ShiftRuns(b)
     best = None          # (covered, -period, start, length, starts of all qualifying stretches)
     for p in range(1, min(int(max_period), b.size - 1) + 1):
         need = max(int(min_length), (int(min_copies) - 1) * p)
-        eq = b[:-p] == b[p:]
-        if eq.size < min_length:
+        if b.size - p < min_length:
             break
-        if eq.size < need:
+        if b.size - p < need:
             continue
-        starts, lengths = _runs(eq)
-        ok = lengths >= need
-        if not np.any(ok):
+        starts, lengths = runs.at(p, need)
+        if not starts.size:
             continue
-        starts, lengths = starts[ok], lengths[ok]
         i = int(np.argmax(lengths))
         covered = int(lengths[i]) + p
         key = (covered, -p)

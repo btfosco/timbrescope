@@ -72,6 +72,7 @@ from dac import thresholds as _T
 from dac.dsd import figures as _F
 from dac.dsd import ntf as _N
 from dac.dsd import patterns as _PT
+from dac.dsd import pieces as _PC
 from dac.dsd import profiles as _P
 from dac.dsd import reference as _R
 from dac.dsd.modulate import modulate
@@ -162,7 +163,8 @@ ACF_FROM_LAG = 8                     # lags read from here on (the whitened band
 
 # Check 6 [design 5.5, check 6]: the slices are the program's own
 CHECK6_SLICES = 256
-CHECK6_SLICE_SAMPLES = 4096
+CHECK6_SLICE_SAMPLES = 4096          # up to DSD256; above it both follow the rate from there (check6_samples), so
+                                     # that a slice, and the settling in it, lasts as long as at DSD256
 CHECK6_LEAD_SAMPLES = 4096           # the DC is brought from zero to the sweep's start over this many samples
 CHECK6_SETTLE_SHARE = 0.25           # the DC is swept in fine steps, each held for a slice (a pattern needs a held
                                      # input to form; a continuous ramp smeared an undithered first-order loop's bands
@@ -171,7 +173,9 @@ CHECK6_SETTLE_SHARE = 0.25           # the DC is swept in fine steps, each held 
 # Check 7 [design 5.5, check 7, "Whole-stream stability", 15.2]
 CHECK7_SECONDS = 10.0                # a long run, as the profiles' highest levels were measured (profiles.RUN_S;
                                      # the program's own)
-LONG_RUN_MAX_SAMPLES = 1 << 27       # the input is made in place, 8 bytes a sample: 1 GB holds 10.9 s of DSD256
+LONG_RUN_MAX_SAMPLES = 1 << 27       # the most samples of input held at once, made in place, 8 bytes each: 1 GB holds
+                                     # 10.9 s of DSD256. A longer run goes through the loop in pieces
+                                     # (dac.dsd.pieces), the state carried on and one trace over the whole
 CHECK7_TONE_HZ = 1000.0              # the sine the profiles' highest levels and max_state were measured with
 GROWTH_SEGMENTS = 8                  # [design 15.2] "any steady growth": the state's largest value in each of 8
                                      # segments ...
@@ -439,20 +443,18 @@ def _all_periods(bits: np.ndarray, max_p: int) -> List[Dict[str, int]]:
     # the bits each kept period's stretches cover: a cycle of P also matches itself at 2P, 3P, ... over the same
     # bits, so a stretch at a multiple counts only for the bits a kept divisor's stretches leave unexplained (a
     # separate cycle at the multiple, elsewhere in the stream, is kept with its own place) (the program's own rule)
-    covered: Dict[int, np.ndarray] = {}
+    covered: Dict[int, np.ndarray] = {}         # eight bits to a byte
+    runs = _PT.ShiftRuns(b)
     for per in range(1, min(int(max_p), b.size - 1) + 1):
         need = max(_PT.REPEAT_MIN_LENGTH, (_PT.REPEAT_MIN_COPIES - 1) * per)
         if b.size - per < need:
             break
-        eq = b[:-per] == b[per:]
-        starts, lengths = _PT._runs(eq)
-        ok = lengths >= need
-        if not np.any(ok):
+        starts, lengths = runs.at(per, need)
+        if not starts.size:
             continue
-        starts, lengths = starts[ok], lengths[ok]
         divs = [covered[k] for k in covered if per % k == 0]
         if divs:
-            seen = np.logical_or.reduce(divs)
+            seen = np.unpackbits(np.bitwise_or.reduce(divs), count=b.size).astype(bool)
             left = np.array([int(np.count_nonzero(~seen[s:s + n])) for s, n in zip(starts, lengths)])
             mine = left >= need
             if not np.any(mine):
@@ -466,7 +468,7 @@ def _all_periods(bits: np.ndarray, max_p: int) -> List[Dict[str, int]]:
         cov = np.zeros(b.size, dtype=bool)
         for s, n in zip(starts, lengths):
             cov[s:s + n + per] = True
-        covered[per] = cov
+        covered[per] = np.packbits(cov)
     return kept
 
 
@@ -1153,6 +1155,13 @@ def check5_error_waveform(profile, quick: bool = False) -> Outcome:
 
 # --- Check 6: the quantiser's input against a swept DC ---------------------------------------------------------------
 
+def check6_samples(rate: int, quick: bool = False) -> Tuple[int, int]:
+    """Check 6's (slice, lead) in samples: the same number at every rate to DSD256, above it in proportion to the rate
+    (the program's own)."""
+    k = max(1, multiple(rate) // 4)
+    return (QUICK["slice6"] if quick else CHECK6_SLICE_SAMPLES) * k, CHECK6_LEAD_SAMPLES * k
+
+
 def check6_quantiser_vs_dc(profile, quick: bool = False) -> Outcome:
     """[design 5.5, check 6; after Angus, AES paper 5692, 2002, pp.12-13]. The DC brought from zero to minus the highest
     level as a peak, then swept to plus it in fine steps, each held for a slice; the reference loop's quantiser input in
@@ -1164,13 +1173,13 @@ def check6_quantiser_vs_dc(profile, quick: bool = False) -> Outcome:
     many values to be one (the program's own)."""
     p = _profile(profile)
     ns = QUICK["slices6"] if quick else CHECK6_SLICES
-    sl = QUICK["slice6"] if quick else CHECK6_SLICE_SAMPLES
+    sl, n_lead = check6_samples(p.rate, quick)
     top = p.highest_amp * _half(p)
-    lead = np.linspace(0.0, -top, CHECK6_LEAD_SAMPLES, endpoint=False)
+    lead = np.linspace(0.0, -top, n_lead, endpoint=False)
     steps = np.linspace(-top, top, ns)
     x = np.concatenate([lead, np.repeat(steps, sl)])
     r = _R.run(x, p.loop, _dither(p, 600), keep_q=True)
-    q = r.q[CHECK6_LEAD_SAMPLES:] / _half(p)
+    q = r.q[n_lead:] / _half(p)
     skip = int(sl * CHECK6_SETTLE_SHARE)
     rows = []
     empty = []
@@ -1244,25 +1253,34 @@ def check7_counts(profile, quick: bool = False, *, dc: Optional[float] = None,
     p = _profile(profile)
     rate = int(p.rate)
     n = int(samples) if samples else long_run_samples(rate, quick)
-    if n > LONG_RUN_MAX_SAMPLES:
-        raise ValueError(f"a run of {n} samples is longer than check 7 holds in memory ({LONG_RUN_MAX_SAMPLES})")
     fade = min(int(round(_T.DSD_FADE_S * rate)), n // 8)
-    # the whole run's input in one array, made in place (no second array of the run's length): the run is as long
-    # at every rate as the profiles' highest levels were measured over
-    x = np.arange(n, dtype=np.float64)
+    # the input, made in place (no second array of its length): the run is as long at every rate as the profiles'
+    # highest levels were measured over
+    up = 0.5 - 0.5 * np.cos(np.pi * np.arange(fade) / fade) if fade > 0 else np.zeros(0)
     if dc is None:
-        amp = p.highest_amp * _half(p)
-        x *= 2.0 * np.pi * CHECK7_TONE_HZ / rate
-        np.sin(x, out=x)
-        x *= amp
         what = f"a {_X.num(CHECK7_TONE_HZ, 'Hz')} sine at {_X.num(p.highest_db_sacd, 'dB SA-CD', signed=True)}"
     else:
-        x.fill(float(dc) * _half(p))
         what = f"a DC of {_X.num(float(dc), n=3)} of full modulation"
-    if fade > 0:
-        x[:fade] *= 0.5 - 0.5 * np.cos(np.pi * np.arange(fade) / fade)
-    r = modulate(x, p.loop, _dither(p, 700))
-    del x
+
+    def source(start: int, stop: int) -> np.ndarray:
+        x = np.arange(start, stop, dtype=np.float64)
+        if dc is None:
+            x *= 2.0 * np.pi * CHECK7_TONE_HZ / rate
+            np.sin(x, out=x)
+            x *= p.highest_amp * _half(p)
+        else:
+            x.fill(float(dc) * _half(p))
+        if start < fade:
+            x[:fade - start] *= up[start:stop]
+        return x
+    if n <= LONG_RUN_MAX_SAMPLES:
+        r = modulate(source(0, n), p.loop, _dither(p, 700))
+    else:
+        if not isinstance(p.loop, ChainLoop):
+            raise ValueError(f"a run of {n} samples is longer than check 7 holds in memory ({LONG_RUN_MAX_SAMPLES}), "
+                             f"and only a chain loop goes on from piece to piece")
+        r = _PC.modulate(source, n, p.loop, _dither(p, 700), keep_bits=False,
+                         piece=min(_PC.PIECE_SAMPLES, LONG_RUN_MAX_SAMPLES))
     early = [int(v) for v in r.clips[:p.early]]
     void = bool(any(v > 0 for v in early))
     base = float(p.max_state) if (p.max_state and math.isfinite(p.max_state) and p.max_state > 0) else None
