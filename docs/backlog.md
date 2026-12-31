@@ -1829,6 +1829,11 @@ and feedback are queued in issue #6.
         is confirmed for this analyzer
   - [ ] the labels i, j, k, l and o of the list of 23 December (issue #6) are renamed as listed there; m and n are
         checked first against what their settings do
+- [ ] two of the 28 questions were already decided by the owner, so they are closed as decided (31 December 2026), to
+      build with the small items:
+  - [ ] question 15: the buttons under the result cards always have a row of their own, in windows 1240 to 1439
+        points wide too (decided 11 December)
+  - [ ] question 17: no three dots on progress messages either (decided 22 December: none in the program)
 - [ ] the names pass (30 December 2026): of the 858 names in the window that had never been reviewed one by one, the
       two advisers found about 160 to rename, in two rounds; about 700 stand as built. Both advise the same name for
       91, and 25 more follow from the rules both accept. On 45 they differ on the words: the choice taken for each is
