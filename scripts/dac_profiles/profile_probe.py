@@ -167,13 +167,14 @@ def production_sine(prof: Any, db: float, seconds: float, seed: int) -> np.ndarr
 
 
 def keys(args: Sequence[str]) -> list:
-    """Profile keys from NAME@RATE arguments, or every profile when there are none."""
+    """Profile keys from NAME@RATE arguments, or every profile when there are none. A loop still to be measured
+    (profiles.DESIGNS_TO_MEASURE) runs only when it is named."""
     from dac.dsd import profiles as P
     if not args:
         return list(P.PROFILES)
     out = []
     for a in args:
         name, rate = a.split("@")
-        P.profile(name, int(rate))                      # refuses an unknown one
+        P.to_measure(name, int(rate))                   # refuses an unknown one
         out.append((name, int(rate)))
     return out

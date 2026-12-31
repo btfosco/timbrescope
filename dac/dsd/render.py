@@ -121,7 +121,9 @@ CACHE_PREFIX = "dsd-"
 def family_rate(rate: int) -> int:
     """The PCM family rate of a DSD rate: 44100 for the multiples of 2.8224 MHz, 48000 for those of 3.072 MHz."""
     rate = int(rate)
-    if rate not in _T.DSD_RATES:
+    # (the rates whose loops are being measured have a family too, for the scripts that measure them; choose_profile
+    # makes no stream there)
+    if rate not in _T.DSD_RATES and not any(rate == r for _, r in _P.DESIGNS_TO_MEASURE):
         raise ValueError(f"a DSD rate is one of {', '.join(str(r) for r in _T.DSD_RATES)} Hz, not {rate}")
     for fam in FAMILY_RATES:
         if rate % fam == 0:
@@ -435,6 +437,7 @@ def render(spec: _M.SignalSpec, *, seconds: float, cache_dir: Optional[Path] = N
     seconds = float(seconds)
     rate = int(spec.rate)
     kind = spec.kind
+    choose_profile(spec, None)                 # a loop that is not measured yet is refused before anything is made
     plan = None if kind in ("zero", "silence") else _plan(spec, rate, seconds)
     level = spec.level if spec.level is not None else DEFAULT_DB_SACD.get(kind)
     peak_db = None if plan is None else _peak_db(spec, kind, float(level), plan.peak_over_rms)

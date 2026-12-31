@@ -3,6 +3,9 @@ cross-checks (run_all(profile, quick=False)) on every DSD modulator profile, and
 "confirmed" rests on.
 
     python scripts/dac_profiles/profile_checks.py --out DIR [NAME@RATE ...]   run the full forms, one JSON per profile
+    python scripts/dac_profiles/profile_checks.py --out DIR --measured DIR2 NAME@RATE ...
+                                                                              the same on loops still to be measured,
+                                                                              with measure_levels.py's files in DIR2
     python scripts/dac_profiles/profile_checks.py --summary DIR               print PROFILE_CHECKS and PROFILE_FINDINGS
     python scripts/dac_profiles/profile_checks.py --check DIR                 compare DIR's words and findings with them
 
@@ -10,8 +13,8 @@ A finding is the outcome's own detail, except for check 3, whose finding first n
 (-20 dB SA-CD and under) that stood over the floor, the largest of them and the tones they were seen on, then gives
 the detail.
 
-Run time: about 1.5 minutes per profile at DSD64, 4 at DSD128 and 13 to 15 at DSD256, about 75 minutes for all twelve
-one after another. Run one job per profile, with one core each. See the README in this folder.
+Run time: about 0.8 minutes per profile at DSD64 and DSD128, one at DSD256 and a little over two at DSD1024 (on the Linux
+machine, 31 December 2026). Run one job per profile, with one core each. See the README in this folder.
 """
 from __future__ import annotations
 
@@ -28,14 +31,16 @@ import profile_probe as probe  # noqa: E402  (puts the repository on the path)
 probe.native_dir()
 from dac import text as X                         # noqa: E402
 from dac.dsd import checks as C                   # noqa: E402
+from dac.dsd import profiles as P                 # noqa: E402
 
 LOW_TONE_DB = -20.0                                # check 3's finding names the harmonics seen at this level and under
 
 
-def run(name: str, rate: int, only: Sequence[str] = None) -> Dict[str, Any]:
-    """run_all's full form on one profile, as JSON, with the seconds it took."""
+def run(name: str, rate: int, only: Sequence[str] = None, measured: Dict[str, Any] = None) -> Dict[str, Any]:
+    """run_all's full form on one profile, as JSON, with the seconds it took. `measured`: MEASURED's fields for a loop
+    that is still to be measured."""
     t0 = time.time()
-    d = C.to_json(C.run_all((name, int(rate)), quick=False, only=only))
+    d = C.to_json(C.run_all(P.to_measure(name, int(rate), measured), quick=False, only=only))
     d["seconds"] = round(time.time() - t0, 1)
     return d
 
@@ -74,6 +79,8 @@ def _file(out: Path, name: str, rate: int) -> Path:
 def main(argv: Sequence[str] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=__doc__.split("\n\n")[-1].strip())
     ap.add_argument("--out", type=Path, help="the folder each profile's result is written to, as JSON")
+    ap.add_argument("--measured", type=Path, metavar="DIR", help="measure_levels.py's JSON files, for loops whose "
+                    "figures are not in the program yet")
     ap.add_argument("--summary", type=Path, metavar="DIR", help="print the two tables from the JSON files in DIR")
     ap.add_argument("--check", type=Path, metavar="DIR", help="compare the JSON files in DIR with the two tables")
     ap.add_argument("profiles", nargs="*", help="NAME@RATE (every profile when none)")
@@ -107,7 +114,12 @@ def main(argv: Sequence[str] = None) -> int:
         ap.error("--out DIR is needed to run the checks")
     a.out.mkdir(parents=True, exist_ok=True)
     for name, rate in keys:
-        d = run(name, rate)
+        m = None
+        if (name, rate) in P.DESIGNS_TO_MEASURE:
+            if not a.measured:
+                ap.error(f"{name}@{rate} is not measured yet: --measured DIR is needed")
+            m = json.loads((a.measured / f"measured_{name}@{rate}.json").read_text(encoding="utf-8"))
+        d = run(name, rate, measured=m)
         _file(a.out, name, rate).write_text(json.dumps(d, indent=1), encoding="utf-8")
         print(name, rate, d["word"], d["words"], f"{d['seconds']:.0f} s", flush=True)
     return 0

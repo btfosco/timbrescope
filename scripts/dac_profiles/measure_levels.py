@@ -21,6 +21,7 @@ and 3, to 0.1 dB), and overloads_1s, the overloads of the one-second stream at t
 
 Run time: 5.5 to 14 minutes per profile at DSD64, 13.5 to 50 at DSD128 and 80 to 160 at DSD256 (24 November 2026, four
 profiles side by side on a machine with other work). The time goes into the search: 20 runs of 10 s at each level.
+Above DSD256 it has not been run yet: up to about 3 hours at DSD512 and 10 at DSD1024 are expected for a quiet profile.
 Each run needs a second run of the loop, which render() makes to read the level. Run one job per profile, with one
 core each. See the README in this folder.
 """
@@ -81,14 +82,18 @@ def highest_from(first_fail_db: Any) -> float:
 
 @contextlib.contextmanager
 def lifted(name: str, rate: int, max_state: float) -> Iterator[None]:
-    """The profile with its level limit lifted and the watch on max_state, while render() measures it."""
+    """The profile with its level limit lifted and the watch on max_state, while render() measures it. A loop still to be
+    measured stands among the profiles, in this process, only as long."""
     key = (name, rate)
-    was = P.PROFILES[key]
-    P.PROFILES[key] = dataclasses.replace(was, highest_db_sacd=10.0, max_state=max_state)
+    was = P.PROFILES.get(key)
+    P.PROFILES[key] = dataclasses.replace(P.to_measure(name, rate), highest_db_sacd=10.0, max_state=max_state)
     try:
         yield
     finally:
-        P.PROFILES[key] = was
+        if was is None:
+            del P.PROFILES[key]
+        else:
+            P.PROFILES[key] = was
 
 
 def snr_db(name: str, rate: int, seeds: Sequence[int] = SNR_SEEDS) -> Tuple[float, List[float]]:
@@ -151,7 +156,9 @@ def confirm(prof: P.Profile, level: float, first_fail: Any = None) -> Dict[str, 
 
 def measure(name: str, rate: int) -> Dict[str, Any]:
     t0 = time.time()
-    prof = P.profile(name, rate)
+    prof = P.to_measure(name, rate)
+    if not all(math.isfinite(v) for v in prof.loop.clip):
+        raise ValueError(f"{name}@{rate} has no clip levels yet: run swings.py and enter them first")
     first_fail, log = search(prof, START_DB[name])
     c = confirm(prof, highest_from(first_fail), first_fail)
     highest, first_fail = c["highest_db_sacd"], c["first_fail_db"]

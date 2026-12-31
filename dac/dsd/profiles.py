@@ -83,7 +83,7 @@ of full modulation, the bound for the DC inputs of check 1 [design 5.5].
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from dac import text as _X
 from dac.checkvalues import B as _B
@@ -275,14 +275,92 @@ _UNMEASURED = {"highest_db_sacd": float("-inf"), "snr_db": float("nan"), "max_st
                "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None}
 
 
+# Loops above DSD256 whose tables are being made: designed (scripts/dac_profiles/design_loops.py), tried over ten-second
+# runs, not yet measured. They are not profiles: PROFILES does not hold them and profile() refuses them, so no stream is
+# made from one. The scripts in scripts/dac_profiles/ reach them by to_measure(). An empty `clip` means no clipper: a new
+# design has none until swings.py has run. clip_from_db is the format's highest level, the most any profile may be
+# given. An entry moves to DESIGNS when its figures are in MEASURED.
+DESIGNS_TO_MEASURE: Dict[Tuple[str, int], _Design] = {
+    ("quiet", 22579200): _Design(
+        c=(0.06873002198279127, 0.0023089980946246914, 4.857137290471631e-05, 6.876062741624742e-07,
+           6.110296410423418e-09, 3.59776626240476e-11, -3.646061581463125e-15),
+        g=(0.0, 5.1017969070753714e-06, 0.0, 1.7031811870996684e-05, 0.0, 2.790183751317548e-05, 0.0),
+        clip=(92.16, 2200.0, 112200.0, 6840000.0, 549200000.0, 39430000000.0, 1706000000000.0),
+        swing=(7.68, 200.0, 11220.0, 760000.0, 68650000.0, 5633000000.0, 1312000000000.0),
+        corner_hz=55000.0, zeros_hz=(8116.9, 14830.6, 18982.2), hinf=1.035, pp=0.25,
+        clip_from_db=3.1),
+    ("quiet", 24576000): _Design(
+        c=(0.06314945634464285, 0.001949462700297784, 3.7686889248186044e-05, 4.904035513819326e-07,
+           4.00650977459646e-09, 2.1698834098855433e-11, -1.885146647361773e-15),
+        g=(0.0, 4.3064350262514135e-06, 0.0, 1.437658219361713e-05, 0.0, 2.3551993178823263e-05, 0.0),
+        clip=(99.43, 2309.0, 134900.0, 9252000.0, 791600000.0, 66400000000.0, 3060000000000.0),
+        swing=(8.286, 209.9, 13490.0, 1028000.0, 98950000.0, 9485000000.0, 2354000000000.0),
+        corner_hz=55000.0, zeros_hz=(8116.9, 14830.6, 18982.2), hinf=1.032, pp=0.25,
+        clip_from_db=3.1),
+    ("quiet", 45158400): _Design(
+        c=(0.034377555422984256, 0.0005780399369902894, 6.0901787299911835e-06, 4.323441599964348e-08,
+           1.9289604784922617e-10, 5.719416495362917e-13, -1.7039780537553716e-17),
+        g=(0.0, 1.2754496334617846e-06, 0.0, 4.257957500299689e-06, 0.0, 6.9754715425946805e-06, 0.0),
+        clip=(138.0, 6087.0, 597600.0, 75550000.0, 13990000000.0, 2370000000000.0, 195300000000000.0),
+        swing=(11.5, 553.4, 59760.0, 8394000.0, 1749000000.0, 338500000000.0, 150200000000000.0),
+        corner_hz=55000.0, zeros_hz=(8116.9, 14830.6, 18982.2), hinf=1.017, pp=0.25,
+        clip_from_db=3.1),
+    ("quiet", 49152000): _Design(
+        c=(0.03158531451151037, 0.000487978602316851, 4.724227843120476e-06, 3.081987435751756e-08,
+           1.263770584779227e-10, 3.4446459980340845e-13, -8.891473246760169e-18),
+        g=(0.0, 1.076609046334613e-06, 0.0, 3.5941487778806418e-06, 0.0, 5.888006961862312e-06, 0.0),
+        clip=(144.2, 6844.0, 783900.0, 113800000.0, 21660000000.0, 3879000000000.0, 350600000000000.0),
+        swing=(12.02, 622.2, 78390.0, 12650000.0, 2708000000.0, 554100000000.0, 269700000000000.0),
+        corner_hz=55000.0, zeros_hz=(8116.9, 14830.6, 18982.2), hinf=1.016, pp=0.25,
+        clip_from_db=3.1),
+    ("high-level", 22579200): _Design(
+        c=(0.053996052462256305, 0.0014204948069907579, 2.2320886440271382e-05, 2.1100898340003378e-07,
+           6.830145002840323e-10),
+        g=(0.0, 8.980990021100877e-06, 0.0, 2.5434927527495907e-05, 0.0),
+        clip=(81.68, 1458.0, 86720.0, 6754000.0, 245200000.0),
+        swing=(8.168, 162.0, 10840.0, 964800.0, 188600000.0),
+        corner_hz=60000.0, zeros_hz=(10769.4, 18123.6), hinf=1.027, pp=0.25,
+        clip_from_db=3.1),
+    ("high-level", 24576000): _Design(
+        c=(0.04961146851166341, 0.001199367847498322, 1.7322242459398114e-05, 1.505749656041367e-07,
+           4.4865642975451973e-10),
+        g=(0.0, 7.580868594120828e-06, 0.0, 2.146966916246166e-05, 0.0),
+        clip=(85.63, 1713.0, 105800.0, 8547000.0, 374400000.0),
+        swing=(8.563, 190.3, 13230.0, 1221000.0, 288000000.0),
+        corner_hz=60000.0, zeros_hz=(10769.4, 18123.6), hinf=1.025, pp=0.25,
+        clip_from_db=3.1),
+    ("high-level", 45158400): _Design(
+        c=(0.027006698864526696, 0.00035571735214569484, 2.802009979935519e-06, 1.3312370494135613e-08,
+           2.1801695923089776e-11),
+        g=(0.0, 2.245248765560724e-06, 0.0, 6.3587419902739015e-06, 0.0),
+        clip=(127.3, 4344.0, 503800.0, 95480000.0, 7142000000.0),
+        swing=(12.73, 482.7, 62970.0, 13640000.0, 5494000000.0),
+        corner_hz=60000.0, zeros_hz=(10769.4, 18123.6), hinf=1.014, pp=0.25,
+        clip_from_db=3.1),
+    ("high-level", 49152000): _Design(
+        c=(0.02481305013432801, 0.0003003022473056287, 2.1737606323489833e-06, 9.49239146957127e-09,
+           1.4296345670295775e-11),
+        g=(0.0, 1.895218046493068e-06, 0.0, 5.367424492926836e-06, 0.0),
+        clip=(134.4, 5080.0, 644400.0, 129400000.0, 10740000000.0),
+        swing=(13.44, 564.5, 80550.0, 18490000.0, 8263000000.0),
+        corner_hz=60000.0, zeros_hz=(10769.4, 18123.6), hinf=1.012, pp=0.25,
+        clip_from_db=3.1),
+}
+
+
+def _dsd_name(rate: int) -> str:
+    """DSD64 (48 kHz family), DSD512, ...: 64 times the DSD multiple, the 48 kHz family said."""
+    fam = 44100 if rate % 44100 == 0 else 48000
+    return f"DSD{rate // fam}" + (" (48 kHz family)" if fam == 48000 else "")
+
+
 def _khz(f: float) -> str:
     return _X.num(f / 1000.0, "kHz")
 
 
 def _about(name: str, rate: int, d: _Design, m: Dict[str, Any]) -> str:
     order = len(d.c)
-    dsd = {2822400: "DSD64", 3072000: "DSD64 (48 kHz family)", 5644800: "DSD128", 6144000: "DSD128 (48 kHz family)",
-           11289600: "DSD256", 12288000: "DSD256 (48 kHz family)"}[rate]
+    dsd = _dsd_name(rate)
     base = DESIGNS[(name, 2822400 if rate % 44100 == 0 else 3072000)]
     first = (f"{'Seventh' if order == 7 else 'Fifth'}-order loop for {dsd}: noise-transfer zeros at DC and "
              f"{', '.join(_khz(z) for z in d.zeros_hz)}, a Butterworth corner at {_khz(d.corner_hz)} "
@@ -305,18 +383,22 @@ def _about(name: str, rate: int, d: _Design, m: Dict[str, Any]) -> str:
                     f"{_X.num(m64['snr_db'], 'dB')}).")
 
 
+def _one(name: str, rate: int, d: _Design, m: Dict[str, Any], about: str, how: str) -> Profile:
+    loop = ChainLoop(c=d.c, g=d.g, clip=d.clip, b0=1.0, step=2.0)
+    return Profile(
+        name=name, rate=rate, loop=loop, dither=Dither(pp=d.pp, seed=1),
+        highest_db_sacd=float(m["highest_db_sacd"]), snr_db=float(m["snr_db"]), about=about,
+        early=(loop.order + 1) // 2, max_state=float(m["max_state"]), overloads_per_s=float(m["overloads_per_s"]),
+        overloads_1s=int(m["overloads_1s"]), first_fail_db=m["first_fail_db"],
+        later_clips_per_s=float(m["later_clips_per_s"]), corner_hz=d.corner_hz,
+        zeros_hz=d.zeros_hz, hinf=d.hinf, measured=how)
+
+
 def _build() -> Dict[Tuple[str, int], Profile]:
     out: Dict[Tuple[str, int], Profile] = {}
     for (name, rate), d in DESIGNS.items():
         m = MEASURED.get((name, rate), _UNMEASURED)
-        loop = ChainLoop(c=d.c, g=d.g, clip=d.clip, b0=1.0, step=2.0)
-        out[(name, rate)] = Profile(
-            name=name, rate=rate, loop=loop, dither=Dither(pp=d.pp, seed=1),
-            highest_db_sacd=float(m["highest_db_sacd"]), snr_db=float(m["snr_db"]), about=_about(name, rate, d, m),
-            early=(loop.order + 1) // 2, max_state=float(m["max_state"]), overloads_per_s=float(m["overloads_per_s"]),
-            overloads_1s=int(m["overloads_1s"]), first_fail_db=m["first_fail_db"],
-            later_clips_per_s=float(m["later_clips_per_s"]), corner_hz=d.corner_hz,
-            zeros_hz=d.zeros_hz, hinf=d.hinf, measured=MEASURED_HOW)
+        out[(name, rate)] = _one(name, rate, d, m, _about(name, rate, d, m), MEASURED_HOW)
     return out
 
 
@@ -336,10 +418,33 @@ def profile(name: str, rate: int) -> Profile:
     if name not in NAMES:
         raise ValueError(f"a DSD profile is one of {', '.join(NAMES)}, not {name!r}")
     p = PROFILES.get((name, int(rate)))
+    if p is None and (name, int(rate)) in DESIGNS_TO_MEASURE:
+        raise ValueError(f"the {name} DSD profile for {rate} Hz ({_dsd_name(int(rate))}) is not measured yet, so no "
+                         f"level is allowed with it and no stream is made from it")
     if p is None:
         raise ValueError(f"there is no DSD profile for {rate} Hz: the rates are "
                          f"{', '.join(str(r) for r in _T.DSD_RATES)}")
     return p
+
+
+def design(name: str, rate: int) -> _Design:
+    """The loop's entry in DESIGNS, or in DESIGNS_TO_MEASURE; ValueError when there is none."""
+    key = (name, int(rate))
+    d = DESIGNS.get(key) or DESIGNS_TO_MEASURE.get(key)
+    if d is None:
+        raise ValueError(f"there is no DSD loop {name!r} for {rate} Hz")
+    return d
+
+
+def to_measure(name: str, rate: int, measured: Optional[Dict[str, Any]] = None) -> Profile:
+    """For scripts/dac_profiles/ only: the profile as profile() gives it, or a loop of DESIGNS_TO_MEASURE as a profile
+    whose tables are still to be made, with no level allowed and the watch off, or with the figures in `measured`
+    (MEASURED's fields, as measure_levels.py wrote them) when the levels are done and the checks are to run."""
+    key = (name, int(rate))
+    if key not in DESIGNS_TO_MEASURE:
+        return profile(name, rate)
+    return _one(name, int(rate), DESIGNS_TO_MEASURE[key], _UNMEASURED if measured is None else measured,
+                f"{_dsd_name(int(rate))}, not measured yet", "")
 
 
 def fingerprint(p: Profile) -> str:

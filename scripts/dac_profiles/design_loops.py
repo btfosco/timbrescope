@@ -116,7 +116,7 @@ def design(name: str, rate: int) -> Dict[str, object]:
 
 
 def differences(key: Tuple[str, int], got: Dict[str, object]) -> List[str]:
-    d = P.DESIGNS[key]
+    d = P.design(*key)
     out = []
     if max(abs(a - b) / max(abs(b), 1e-300) for a, b in zip(got["c"], d.c)) > 1e-9 or len(got["c"]) != len(d.c):
         out.append(f"c {got['c']} against {d.c}")
@@ -132,7 +132,7 @@ def against_exact(name: str, rate: int) -> Dict[str, float]:
     """How the loop in profiles.py stands to the exact solution: the relative error of its last coefficient
     ("lastC"), and its worst pole and in-band noise as exact_loops.realized gives them."""
     order, corner = SHAPE[name]
-    d = P.DESIGNS[(name, rate)]
+    d = P.design(name, rate)
     c, _ = exact.solve(order, corner, BAND_HZ, rate)
     return dict(exact.realized(ChainLoop(c=d.c, g=d.g), order, corner, BAND_HZ, rate), lastC=d.c[-1] / c[-1] - 1.0)
 

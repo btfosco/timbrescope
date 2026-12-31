@@ -11,7 +11,8 @@ for each state after it for the others, to 4 figures.
     python scripts/dac_profiles/swings.py --check [NAME@RATE ...]  compare them with dac/dsd/profiles.py
 
 Each profile runs 200 s of DSD through the probe. This takes about 5 s at DSD64, 10 s at DSD128 and 20 s at DSD256,
-and two to three minutes for all twelve in one process. See the README in this folder.
+and two to three minutes for all twelve in one process; about one minute at DSD512 and two and a half at DSD1024. See the
+README in this folder.
 """
 from __future__ import annotations
 
@@ -51,8 +52,8 @@ def clip_levels(swing: Sequence[float]) -> Tuple[float, ...]:
 def swings(name: str, rate: int, runs: int = P.SWING_RUNS, seconds: float = P.RUN_S) -> Dict[str, object]:
     """The swings and clip levels of one profile, with how many runs any clipper touched (none, when they are out of
     the way as they should be)."""
-    prof = P.profile(name, rate)
-    level = P.DESIGNS[(name, rate)].clip_from_db
+    prof = P.to_measure(name, rate)
+    level = P.design(name, rate).clip_from_db
     big = [c * OUT_OF_THE_WAY for c in prof.loop.clip]
     x, n = probe.sine_source(rate, level), int(seconds * rate)
     m = np.zeros(prof.order)
@@ -66,7 +67,7 @@ def swings(name: str, rate: int, runs: int = P.SWING_RUNS, seconds: float = P.RU
 
 
 def differences(key: Tuple[str, int], got: Dict[str, object]) -> List[str]:
-    d = P.DESIGNS[key]
+    d = P.design(*key)
     out = []
     if tuple(got["swing"]) != tuple(float(v) for v in d.swing):
         out.append(f"swing {got['swing']} against {d.swing}")
