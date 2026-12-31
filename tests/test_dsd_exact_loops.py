@@ -49,6 +49,72 @@ def test_the_old_way_gives_another_quiet_loop_above_dsd256_and_the_acceptance_sa
 
 
 @pytest.mark.parametrize("name", ["quiet", "high-level"])
+def test_a_wrong_target_is_refused_though_the_loop_was_solved_for_it(mods, monkeypatch, name):
+    """The solver's own idea of the filter, off by a hundredth of a percent in its corner or in its zeros, gives a loop
+    that is exactly what the solver wanted: the acceptance takes the filter from design_loops.py."""
+    dl, ex = mods["design_loops"], mods["exact_loops"]
+    order, corner = dl.SHAPE[name]
+    real = ex._wanted
+    for wrong, said in ((lambda o, c, b, r: real(o, c * 1.0001, b, r), "a pole stands"),
+                        (lambda o, c, b, r: real(o, c, b * 1.0001, r), "a zero stands")):
+        monkeypatch.setattr(ex, "_wanted", wrong)
+        with pytest.raises(RuntimeError, match=said):
+            dl.design(name, 45158400)
+    monkeypatch.setattr(ex, "_wanted", real)
+    assert dl.design(name, 45158400)["c"] == P.to_measure(name, 45158400).loop.c
+
+
+@pytest.mark.parametrize("name", ["quiet", "high-level"])
+def test_a_loop_whose_resonators_are_not_the_wanted_ones_is_refused(mods, name):
+    """In the wrong place, one missing, one too many, two taken for each other: the zeros are those of the loop as it
+    runs."""
+    dl, ex = mods["design_loops"], mods["exact_loops"]
+    order, corner = dl.SHAPE[name]
+    loop = P.to_measure(name, 45158400).loop
+    g = list(loop.g)
+
+    def why(new):
+        r = ex.realized(SimpleNamespace(c=loop.c, g=tuple(new)), order, corner, dl.BAND_HZ, 45158400)
+        assert r["zeroError"] > 1e-5
+        return ex.refusals(r)
+    moved, gone, more, elsewhere, near = (list(g) for _ in range(5))
+    gone[1] = 0.0
+    more[2] = g[1]
+    elsewhere[2], elsewhere[1] = g[1], 0.0
+    near[1] *= 1.0001
+    moved[1], moved[3] = 0.9 * g[1], 1.1 * g[3]
+    for new in (gone, more, elsewhere, near, moved):
+        assert any("a zero stands" in w for w in why(new)), new
+    with pytest.raises(ValueError, match="order"):
+        ex.realized(SimpleNamespace(c=loop.c, g=loop.g[:-1]), order, corner, dl.BAND_HZ, 45158400)
+
+
+def test_a_pole_at_dc_is_read_and_refused(mods):
+    """Without its feed-forward the loop is a chain of integrators: its poles are where its zeros are, one at z = 1."""
+    dl, ex = mods["design_loops"], mods["exact_loops"]
+    order, corner = dl.SHAPE["quiet"]
+    loop = P.to_measure("quiet", 45158400).loop
+    idle = SimpleNamespace(c=(0.0,) * order, g=loop.g)
+    sizes = [sorted(abs(v) for v in f(idle)) for f in (ex.poles, ex.zeros)]
+    assert sizes[0][0] == 0.0 and sizes[0] == sizes[1]
+    assert ex.refusals(ex.realized(idle, order, corner, dl.BAND_HZ, 45158400))
+    bare = SimpleNamespace(c=(0.0,) * order, g=(0.0,) * order)
+    assert ex.poles(bare) == [0j] * order and ex.refusals(ex.realized(bare, order, corner, dl.BAND_HZ, 45158400))
+
+
+def test_the_in_band_noise_is_of_the_band_given(mods):
+    dl, ex = mods["design_loops"], mods["exact_loops"]
+    from decimal import Decimal
+    one = [(Decimal(0), Decimal(0))]                                    # a single zero at DC: |2 sin(pi f / rate)|^2
+    for band in ((20.0, 20000.0), (20.0, 40000.0), (0.0, 1000.0)):
+        want = sum((-1) ** i * (2.0 * f - 1e6 / np.pi * np.sin(2.0 * np.pi * f / 1e6)) for i, f in enumerate(band[::-1]))
+        assert ex._band_power(one, [], 1000000, band) == pytest.approx(want, rel=1e-6)
+    for band in ((20.0, 20.0), (-1.0, 5.0), (20.0, 600000.0)):
+        with pytest.raises(ValueError, match="band"):
+            ex._band_power(one, [], 1000000, band)
+
+
+@pytest.mark.parametrize("name", ["quiet", "high-level"])
 @pytest.mark.parametrize("rate", NEW_RATES)
 def test_a_design_above_dsd256_has_the_wanted_poles_and_noise_with_its_rounded_coefficients(mods, name, rate):
     dl, ex = mods["design_loops"], mods["exact_loops"]
@@ -56,7 +122,7 @@ def test_a_design_above_dsd256_has_the_wanted_poles_and_noise_with_its_rounded_c
     d = dl.design(name, rate)
     loop = ChainLoop(c=d["c"], g=d["g"])
     r = ex.realized(loop, order, corner, dl.BAND_HZ, rate)
-    assert r["poleError"] < 1e-12 and abs(r["noiseDb"]) < 1e-9 and ex.refusals(r) == []
+    assert r["poleError"] < 1e-12 and r["zeroError"] < 1e-12 and abs(r["noiseDb"]) < 1e-9 and ex.refusals(r) == []
     assert ex.POLE_TOL <= 1e-6 and ex.NOISE_TOL_DB <= 0.01
     # a last coefficient 1 % off is refused
     bent = ChainLoop(c=d["c"][:-1] + (d["c"][-1] * 1.01,), g=d["g"])
@@ -79,11 +145,6 @@ def _loop(name, rate):
     return P.to_measure(name, rate).loop
 
 
-def _open(loop):
-    """The loop with its quantiser's path cut: its poles are the zeros of the noise transfer function."""
-    return SimpleNamespace(c=(0.0,) * loop.order, g=loop.g)
-
-
 @pytest.mark.parametrize("name, rate", EVERY)
 def test_the_shifted_roots_are_the_exact_ones_at_every_rate(mods, monkeypatch, name, rate):
     """Every state on one scale: the ones under the diagonal of the loop's matrix stay ones."""
@@ -93,7 +154,7 @@ def test_the_shifted_roots_are_the_exact_ones_at_every_rate(mods, monkeypatch, n
     r = float(loop.order - np.trace(closed)) / loop.order
     solved, eigvals = [], np.linalg.eigvals
     monkeypatch.setattr(np.linalg, "eigvals", lambda m: solved.append(m) or eigvals(m))
-    for m, exact in ((closed, ex.poles(loop)), (a, ex.poles(_open(loop)))):
+    for m, exact in ((closed, ex.poles(loop)), (a, ex.zeros(loop))):
         got = list(NT._shifted_eigenvalues(m, r) - 1.0)
         for w in exact:
             best = min(got, key=lambda v: abs(v - w))
@@ -112,7 +173,7 @@ def test_the_transfer_functions_are_the_exact_ones_through_the_band_and_at_the_z
     f = np.concatenate([np.geomspace(20.0, 20000.0, 31), zeros, [5e4, 1e5, 1e6, rate / 2.0]])
     with localcontext() as ctx:
         ctx.prec = 70
-        num, den = ([ex._decimal(v) for v in ex._characteristic(x)] for x in (_open(loop), loop))
+        num, den = ([ex._decimal(v) for v in ex._characteristic(loop, closed)] for closed in (False, True))
         want = []
         for v in f:
             h = ex._pi() * ex._decimal(float(v)) / rate
