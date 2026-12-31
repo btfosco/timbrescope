@@ -2,6 +2,7 @@
 audio layer, which are offered nothing more for it. The rates above DSD256 are in the program's list, and their loops
 among the profiles, in these tests alone."""
 import dataclasses
+import json
 
 import numpy as np
 import pytest
@@ -73,12 +74,12 @@ def test_it_opens_every_dop_rate_to_dsd512_and_dsd1024_is_refused(tmp_path, more
         assert "DSD1024" in str(e.value.words) and "DoP" in str(e.value.words)
 
 
-@pytest.mark.parametrize("rate", DSD512)
-def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(native, more_rates, both, tmp_path, rate,
+def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(native, more_rates, both, tmp_path,
                                                                             monkeypatch):
-    """The run's PCM full-scale tone (pcm:t0) plays on the DoP stream at the carrier rate, 1411.2 or 1536 kHz: the
+    """The run's PCM full-scale tone (pcm:t0) plays on the DoP stream at the carrier rate, 1411.2 kHz here: the
     simulated DAC takes it as PCM at that rate, and 0 dB SA-CD reads its -6 dB against it. (Of the run's parts only
-    these two: a whole run at DSD512 takes minutes.)"""
+    these two, and one of the two DSD512 rates: a run at DSD512 takes minutes.)"""
+    rate = DSD512[0]
     from app import dacanalyse as DA
     from app import dacsource as DS
     from app import engine as E
@@ -106,7 +107,9 @@ def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(nati
     assert rms("pcm:t0") == pytest.approx(sim.full_scale_v, rel=0.01)
     assert 20 * np.log10(rms("dsd:t0") / rms("pcm:t0")) == pytest.approx(sim.dsd["level_db"], abs=0.1)
     res = DA.analyse(raw, s)
-    assert res is not None
+    assert "part.unreadable" not in json.dumps(res, default=str)
+    read = [(x["procedure"], r) for x in res["dac"]["results"] for r in x["readings"] if r.get("value") is not None]
+    assert any(p.startswith("dsd.") for p, _ in read), [p for p, _ in read]
 
 
 # --- the computer's own devices --------------------------------------------------------------------------------------
