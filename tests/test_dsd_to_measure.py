@@ -51,6 +51,30 @@ def test_a_loop_waits_or_is_a_profile_never_both():
         assert name in P.NAMES and rate not in T.DSD_RATES
 
 
+@pytest.mark.parametrize("key", sorted(P.DESIGNS))
+def test_a_design_without_all_of_its_tables_is_never_a_profile(monkeypatch, key):
+    """The table is built as the program starts, so a loop moved among the profiles too early stops it there."""
+    assert P._build().keys() == P.DESIGNS.keys()
+    whole = P.MEASURED[key]
+    for lost in [None, *whole]:
+        for value in ("gone", float("nan"), float("inf")):
+            m = {} if lost is None else {k: v for k, v in whole.items() if k != lost}
+            if lost and value != "gone":
+                m[lost] = value
+            monkeypatch.setitem(P.MEASURED, key, m)
+            with pytest.raises(ValueError, match=f"{key[1]} Hz is in DESIGNS without its measured .*{lost or 'snr_db'}"):
+                P._build()
+    monkeypatch.delitem(P.MEASURED, key)
+    with pytest.raises(ValueError, match="belongs in DESIGNS_TO_MEASURE"):
+        P._build()
+    monkeypatch.setitem(P.MEASURED, key, whole)
+    for table in ("clip", "swing"):
+        with monkeypatch.context() as mp:
+            mp.setitem(P.DESIGNS, key, dataclasses.replace(P.DESIGNS[key], **{table: ()}))
+            with pytest.raises(ValueError, match=table):
+                P._build()
+
+
 @NEEDS_ONE
 @pytest.mark.parametrize("key", WAITING)
 def test_no_stream_is_made_from_a_loop_that_waits(monkeypatch, key):

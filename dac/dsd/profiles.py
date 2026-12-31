@@ -82,6 +82,7 @@ of full modulation, the bound for the DC inputs of check 1 [design 5.5].
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
@@ -394,10 +395,22 @@ def _one(name: str, rate: int, d: _Design, m: Dict[str, Any], about: str, how: s
         zeros_hz=d.zeros_hz, hinf=d.hinf, measured=how)
 
 
+def _is_finite(v: Any) -> bool:
+    return isinstance(v, (int, float)) and math.isfinite(v)
+
+
 def _build() -> Dict[Tuple[str, int], Profile]:
+    """The profiles of DESIGNS with their figures in MEASURED. A loop in DESIGNS without all of its tables (its clip
+    levels, the runs they were set from and every measured figure) is an error: nothing may call it measured."""
     out: Dict[Tuple[str, int], Profile] = {}
     for (name, rate), d in DESIGNS.items():
-        m = MEASURED.get((name, rate), _UNMEASURED)
+        m = MEASURED.get((name, rate), {})
+        lacks = [k for k in _UNMEASURED if not (_is_finite(m.get(k)) or k in m and m[k] is None and k == "first_fail_db")]
+        lacks += [k for k in ("clip", "swing")
+                  if len(getattr(d, k)) != len(d.c) or not all(_is_finite(v) for v in getattr(d, k))]
+        if lacks:
+            raise ValueError(f"the DSD loop {name!r} for {rate} Hz is in DESIGNS without its measured "
+                             f"{', '.join(lacks)}: until its tables are complete it belongs in DESIGNS_TO_MEASURE")
         out[(name, rate)] = _one(name, rate, d, m, _about(name, rate, d, m), MEASURED_HOW)
     return out
 
