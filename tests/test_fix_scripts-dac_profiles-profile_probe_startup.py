@@ -52,7 +52,7 @@ def test_search_runs_are_the_rendered_streams_bits_from_the_same_start(mods):
     ml = mods["measure_levels"]
     prof = P.profile(*CHEAP)
     db, seed, seconds = 3.1, 4, 0.2
-    r = ml.runs(prof, db, [seed], seconds)[0]
+    r = ml.runs(prof, db, [seed], seconds, bits=True)[0]
     st = R.render(M.spec("sine", prof.rate, bits=1, fmt="dsd", level=db, seed=seed, profile=prof.name),
                   seconds=seconds)
     lead, fade, n_sig = R._sections(prof.rate, seconds)

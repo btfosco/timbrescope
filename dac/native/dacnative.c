@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DACNATIVE_ABI 3
+#define DACNATIVE_ABI 4
 #define TRACE_BLOCK 4096        /* dac.dsd.reference.TRACE_BLOCK: samples per entry of state_trace_max */
 
 #define SPLITMIX_GAMMA UINT64_C(0x9E3779B97F4A7C15)
@@ -178,31 +178,41 @@ int dacnative_error_feedback(const double *x, int64_t n, const double *sos, int6
 }
 
 /*
- * The chain loop (reference._run_chain). c, g, clip: order doubles each (clip inf: no clipper). s: scratch of
- * order + 1 doubles (zeroed here; s[order] is the absent state after the last and stays 0.0). clips: order counts.
- * Returns 0, or -1 for arguments it cannot use.
+ * The chain loop (reference._run_chain), one piece of a run: n inputs from where the state left off. c, g, clip:
+ * order doubles each (clip inf: no clipper). s: order + 1 doubles, the states (s[order] is the absent state after the
+ * last and stays 0.0). st: what else the loop carries from piece to piece, all zero at the start of a run but the
+ * dither generator's state (the seed). clips: order counts, carried too. trace: this piece's entries, one for each
+ * block of TRACE_BLOCK samples of the RUN that ends in it, and with `last` one for a short block at the run's end; at
+ * most (n / TRACE_BLOCK) + 2. The bits and counts of a run are the same however it is cut into pieces.
+ * Returns the number of entries written to trace, or -1 for arguments it cannot use.
  */
-int dacnative_chain(const double *x, int64_t n, const double *c, const double *g, const double *clip, int64_t order,
-                    double b0, double step, double pp, uint64_t seed, uint8_t *bits, double *trace, double *s,
-                    int64_t *clips, int64_t *overloads_out, double *max_state_out, double *q_max_out)
+typedef struct {
+    uint64_t rng;               /* the dither generator */
+    int64_t index;              /* samples run so far */
+    int64_t overloads;
+    double q_max, max_state;
+    double block_max;           /* the largest state so far in the block under way */
+} chain_state;
+
+int dacnative_chain_state_size(void) { return (int)sizeof(chain_state); }
+
+int64_t dacnative_chain_piece(const double *x, int64_t n, const double *c, const double *g, const double *clip,
+                              int64_t order, double b0, double step, double pp, uint8_t *bits, double *trace,
+                              double *s, int64_t *clips, chain_state *st, int last)
 {
     const double half = step * 0.5;
     const double amp = pp * step;
     const int use_d = pp != 0.0;
-    uint64_t rng = seed;
-    double q_max = 0.0, max_state = 0.0, block_max = 0.0;
-    int64_t overloads = 0, i, k, nt = 0;
+    uint64_t rng = st->rng;
+    double q_max = st->q_max, max_state = st->max_state, block_max = st->block_max;
+    int64_t overloads = st->overloads, at = st->index, i, k, nt = 0;
     int any_clip = 0;
 
-    if (n < 0 || order < 1)
+    if (n < 0 || order < 1 || at < 0)
         return -1;
-    for (k = 0; k <= order; k++)
-        s[k] = 0.0;
-    for (k = 0; k < order; k++) {
-        clips[k] = 0;
+    for (k = 0; k < order; k++)
         if (!isinf(clip[k]))
             any_clip = 1;
-    }
     for (i = 0; i < n; i++) {
         double v, d, q, y, t, aq, m, cand[2];
         v = c[0] * s[0];
@@ -261,7 +271,8 @@ int dacnative_chain(const double *x, int64_t n, const double *c, const double *g
         m = py_max(cand, 2);
         if (m > block_max)
             block_max = m;
-        if ((i + 1) % TRACE_BLOCK == 0) {
+        at += 1;
+        if (at % TRACE_BLOCK == 0) {
             if (any_nan(s, order + 1))
                 block_max = INFINITY;
             trace[nt++] = block_max;
@@ -270,16 +281,45 @@ int dacnative_chain(const double *x, int64_t n, const double *c, const double *g
             block_max = 0.0;
         }
     }
-    if (n % TRACE_BLOCK) {
+    if (last && at % TRACE_BLOCK) {
         if (any_nan(s, order + 1))
             block_max = INFINITY;
         trace[nt++] = block_max;
         if (block_max > max_state)
             max_state = block_max;
     }
-    *overloads_out = overloads;
-    *max_state_out = max_state;
-    *q_max_out = q_max;
+    st->rng = rng;
+    st->index = at;
+    st->overloads = overloads;
+    st->q_max = q_max;
+    st->max_state = max_state;
+    st->block_max = block_max;
+    return nt;
+}
+
+/*
+ * The chain loop, a whole run in one call. s: scratch of order + 1 doubles (zeroed here); trace: ceil(n / TRACE_BLOCK)
+ * doubles; clips: order counts. Returns 0, or -1 for arguments it cannot use.
+ */
+int dacnative_chain(const double *x, int64_t n, const double *c, const double *g, const double *clip, int64_t order,
+                    double b0, double step, double pp, uint64_t seed, uint8_t *bits, double *trace, double *s,
+                    int64_t *clips, int64_t *overloads_out, double *max_state_out, double *q_max_out)
+{
+    chain_state st = {0};
+    int64_t k;
+
+    if (n < 0 || order < 1)
+        return -1;
+    st.rng = seed;
+    for (k = 0; k <= order; k++)
+        s[k] = 0.0;
+    for (k = 0; k < order; k++)
+        clips[k] = 0;
+    if (dacnative_chain_piece(x, n, c, g, clip, order, b0, step, pp, bits, trace, s, clips, &st, 1) < 0)
+        return -1;
+    *overloads_out = st.overloads;
+    *max_state_out = st.max_state;
+    *q_max_out = st.q_max;
     return 0;
 }
 

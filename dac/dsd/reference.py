@@ -391,7 +391,63 @@ def _run_error_feedback(xs: Sequence[float], loop: ErrorFeedbackLoop, dither: Di
                      q=np.asarray(qs, dtype=np.float64) if keep_q else None)
 
 
+class ChainRun:
+    """A ChainLoop run in pieces: the definition of what is carried from one stretch of the input to the next, so that
+    a long run need not be held whole. Call `piece(x, last)` with each stretch in turn (any lengths), `last` on the
+    final one: the states, the dither generator, the counts, the sample index and the block of the trace under way go
+    on from piece to piece, and the bits, trace and counts are those of `run` over the whole input."""
+
+    def __init__(self, loop: ChainLoop, dither: Dither = Dither()):
+        if not isinstance(loop, ChainLoop):
+            raise ValueError("a run in pieces needs a ChainLoop")
+        if not isinstance(dither, Dither):
+            raise ValueError("dither must be a Dither")
+        self.loop, self.dither = loop, dither
+        self.s = [0.0] * (loop.order + 1)
+        self.clips = [0] * loop.order
+        self.rng = dither.seed & MASK64
+        self.index = 0
+        self.overloads = 0
+        self.q_max = self.max_state = self.block_max = 0.0
+        self.trace: List[float] = []
+        self.ended = False
+
+    def piece(self, x, last: bool = False) -> np.ndarray:
+        """The bits (uint8) of the next stretch of the input."""
+        return self._piece(_as_input(x), last, None)
+
+    def _piece(self, xs: Sequence[float], last: bool, qs: Optional[List[float]]) -> np.ndarray:
+        if self.ended:
+            raise ValueError("the run has ended")
+        bits = _chain_piece(self, xs, qs)
+        if last:
+            if self.index % TRACE_BLOCK:
+                if _any_nan(self.s):
+                    self.block_max = math.inf
+                self.trace.append(self.block_max)
+                if self.block_max > self.max_state:
+                    self.max_state = self.block_max
+            self.ended = True
+        return np.frombuffer(bytes(bits), dtype=np.uint8).copy()
+
+    def result(self, bits: Optional[np.ndarray], q: Optional[np.ndarray] = None) -> ModResult:
+        """The run's ModResult, once it has ended, with the bits the caller gathered (or None)."""
+        if not self.ended:
+            raise ValueError("the run has not ended")
+        return ModResult(bits=bits, clips=list(self.clips), overloads=self.overloads,
+                         max_state=float(self.max_state), q_max=float(self.q_max),
+                         state_trace_max=np.asarray(self.trace, dtype=np.float64), q=q)
+
+
 def _run_chain(xs: Sequence[float], loop: ChainLoop, dither: Dither, keep_q: bool) -> ModResult:
+    r = ChainRun(loop, dither)
+    qs: Optional[List[float]] = [0.0] * len(xs) if keep_q else None
+    bits = r._piece(xs, True, qs)
+    return r.result(bits, np.asarray(qs, dtype=np.float64) if keep_q else None)
+
+
+def _chain_piece(r: ChainRun, xs: Sequence[float], qs: Optional[List[float]]) -> bytearray:
+    loop, dither, keep_q = r.loop, r.dither, qs is not None
     n = len(xs)
     order = loop.order
     step = loop.step
@@ -400,9 +456,9 @@ def _run_chain(xs: Sequence[float], loop: ChainLoop, dither: Dither, keep_q: boo
     g = loop.g
     clip = loop.clip
     b0 = loop.b0
-    s = [0.0] * (order + 1)          # s[0..order-1] the states; s[order] the absent state after the last (0.0)
-    clips = [0] * order
-    rng = dither.seed & MASK64
+    s = r.s                          # s[0..order-1] the states; s[order] the absent state after the last (0.0)
+    clips = r.clips
+    rng = r.rng
     pp = dither.pp
     amp = pp * step
     use_d = pp != 0.0
@@ -414,12 +470,12 @@ def _run_chain(xs: Sequence[float], loop: ChainLoop, dither: Dither, keep_q: boo
     cidx = range(order)
 
     bits = bytearray(n)
-    qs = [0.0] * n if keep_q else None
-    trace = []
-    overloads = 0
-    q_max = 0.0
-    max_state = 0.0
-    block_max = 0.0
+    trace = r.trace
+    at = r.index
+    overloads = r.overloads
+    q_max = r.q_max
+    max_state = r.max_state
+    block_max = r.block_max
     for i in range(n):
         v = c[0] * s[0]
         for k in cidx[1:]:
@@ -474,20 +530,14 @@ def _run_chain(xs: Sequence[float], loop: ChainLoop, dither: Dither, keep_q: boo
         m = max(max(s), -min(s))
         if m > block_max:
             block_max = m
-        if (i + 1) % TRACE_BLOCK == 0:
+        at += 1
+        if at % TRACE_BLOCK == 0:
             if _any_nan(s):
                 block_max = math.inf
             trace.append(block_max)
             if block_max > max_state:
                 max_state = block_max
             block_max = 0.0
-    if n % TRACE_BLOCK:
-        if _any_nan(s):
-            block_max = math.inf
-        trace.append(block_max)
-        if block_max > max_state:
-            max_state = block_max
-    return ModResult(bits=np.frombuffer(bytes(bits), dtype=np.uint8).copy(), clips=clips, overloads=overloads,
-                     max_state=float(max_state), q_max=float(q_max),
-                     state_trace_max=np.asarray(trace, dtype=np.float64),
-                     q=np.asarray(qs, dtype=np.float64) if keep_q else None)
+    r.rng, r.index, r.overloads = rng, at, overloads
+    r.q_max, r.max_state, r.block_max = q_max, max_state, block_max
+    return bits

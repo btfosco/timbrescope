@@ -2,7 +2,7 @@
 that level and its signal to noise, with the clippers and the dither as set.
 
 The procedure (profiles.py's docstring, in full): a 1 kHz sine, as render() gives it to the modulator (faded in and
-out, its level corrected from the stream: profile_probe.production_sine), at levels from START_DB up in steps of
+out, its level corrected from the stream: profile_probe.production_source), at levels from START_DB up in steps of
 LEVEL_STEP_DB, RUNS seeds of RUN_S seconds at each (seeds dac.dsd.render.channel_seed(1..RUNS, 0)), through the
 probe, which is the compiled loop's update bit for bit and stops a run at its first clip on an early state; a level
 fails when any run is void. The highest level is the lowest failing level less MARGIN_DB, rounded down to 0.05 dB, at
@@ -52,11 +52,16 @@ FIELDS = ("highest_db_sacd", "snr_db", "max_state", "overloads_per_s", "later_cl
           "first_fail_db")
 
 
-def runs(prof: P.Profile, db: float, seeds: Sequence[int], seconds: float) -> List[Dict[str, Any]]:
-    """Each seed's run of the input render() gives the modulator (probe.production_sine: faded in, level corrected),
-    so the level is measured with the signal as used [design 5.5]."""
-    return [probe.run(probe.production_sine(prof, db, seconds, s), prof.loop, prof.dither.pp, R.channel_seed(s, 0),
-                      prof.early) for s in seeds]
+def runs(prof: P.Profile, db: float, seeds: Sequence[int], seconds: float, bits: bool = False) -> List[Dict[str, Any]]:
+    """Each seed's run of the input render() gives the modulator (probe.production_source: faded in, level corrected),
+    so the level is measured with the signal as used [design 5.5]. The runs' counts alone, not their bits (tens of
+    gigabytes over the confirming seeds at DSD1024), unless `bits` asks for them."""
+    out = []
+    for s in seeds:
+        x = probe.production_source(prof, db, seconds, s)
+        out.append(probe.run_source(x, x.n, prof.loop, prof.dither.pp, R.channel_seed(s, 0), prof.early,
+                                    keep_bits=bits))
+    return out
 
 
 def summary(rs: List[Dict[str, Any]], prof: P.Profile) -> Dict[str, Any]:

@@ -54,11 +54,11 @@ def swings(name: str, rate: int, runs: int = P.SWING_RUNS, seconds: float = P.RU
     prof = P.profile(name, rate)
     level = P.DESIGNS[(name, rate)].clip_from_db
     big = [c * OUT_OF_THE_WAY for c in prof.loop.clip]
-    x = probe.sine(rate, level, seconds)
+    x, n = probe.sine_source(rate, level), int(seconds * rate)
     m = np.zeros(prof.order)
     touched = 0
     for s in range(1, runs + 1):
-        r = probe.run(x, prof.loop, prof.dither.pp, R.channel_seed(s, 0), prof.early, clip=big)
+        r = probe.run_source(x, n, prof.loop, prof.dither.pp, R.channel_seed(s, 0), prof.early, clip=big)
         touched += int(r["first_i"] >= 0)
         m = np.maximum(m, r["smax"])
     sw = tuple(four(v) for v in m)

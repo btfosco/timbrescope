@@ -61,7 +61,7 @@ import numpy as np
 from dac.errors import DacError
 
 SOURCE = Path(__file__).with_name("dacnative.c")
-ABI = 3                                 # dacnative_abi() of the source this module binds
+ABI = 4                                 # dacnative_abi() of the source this module binds
 ENV_DIR = "TIMBRESCOPE_NATIVE_DIR"
 ENV_SWITCH = "TIMBRESCOPE_NATIVE"       # "off" forces the plain references
 ENV_CC = "TIMBRESCOPE_NATIVE_CC"
@@ -354,6 +354,12 @@ _I64 = ctypes.POINTER(ctypes.c_int64)
 _F = ctypes.POINTER(ctypes.c_float)
 
 
+class ChainState(ctypes.Structure):
+    """dacnative.c's chain_state: what a chain loop carries from piece to piece besides its states and clip counts."""
+    _fields_ = [("rng", ctypes.c_uint64), ("index", ctypes.c_int64), ("overloads", ctypes.c_int64),
+                ("q_max", ctypes.c_double), ("max_state", ctypes.c_double), ("block_max", ctypes.c_double)]
+
+
 def _bind(lib: ctypes.CDLL) -> None:
     i64, u64, dbl = ctypes.c_int64, ctypes.c_uint64, ctypes.c_double
     lib.dacnative_abi.restype = ctypes.c_int
@@ -366,6 +372,11 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.dacnative_error_feedback.argtypes = [_D, i64, _D, i64, dbl, dbl, dbl, u64, _U8, _D, _D, _D, _I64, _D, _D]
     lib.dacnative_chain.restype = ctypes.c_int
     lib.dacnative_chain.argtypes = [_D, i64, _D, _D, _D, i64, dbl, dbl, dbl, u64, _U8, _D, _D, _I64, _I64, _D, _D]
+    lib.dacnative_chain_state_size.restype = ctypes.c_int
+    lib.dacnative_chain_state_size.argtypes = []
+    lib.dacnative_chain_piece.restype = i64
+    lib.dacnative_chain_piece.argtypes = [_D, i64, _D, _D, _D, i64, dbl, dbl, dbl, _U8, _D, _D, _I64,
+                                          ctypes.POINTER(ChainState), ctypes.c_int]
     lib.dacnative_resample_rows.restype = ctypes.c_int
     lib.dacnative_resample_rows.argtypes = [_D, i64, _D, i64, _D, i64, i64, ctypes.c_int, _D]
     vp = ctypes.c_void_p
@@ -398,7 +409,8 @@ def _load(path: Path) -> ctypes.CDLL:
     from dac.dsd.reference import TRACE_BLOCK
     lib = ctypes.CDLL(str(path))
     _bind(lib)
-    if lib.dacnative_abi() != ABI or lib.dacnative_trace_block() != TRACE_BLOCK:
+    if (lib.dacnative_abi() != ABI or lib.dacnative_trace_block() != TRACE_BLOCK
+            or lib.dacnative_chain_state_size() != ctypes.sizeof(ChainState)):
         raise BuildFailed(f"the library at {path} does not match this program (interface "
                           f"{lib.dacnative_abi()}, block {lib.dacnative_trace_block()})")
     return lib
@@ -422,6 +434,12 @@ def _known_answer(lib: ctypes.CDLL) -> None:
                 and a.max_state == b.max_state and a.q_max == b.q_max
                 and np.array_equal(a.state_trace_max, b.state_trace_max)):
             raise BuildFailed(f"the compiled {name} modulator does not give the reference's bits, so it is not used")
+    whole, cut = _mod_chain(lib, x, FIFTH_ORDER_FF, dither), ChainRun(FIFTH_ORDER_FF, dither, lib)
+    bits = np.concatenate([cut.piece(x[:100]), cut.piece(x[100:], last=True)])
+    got = cut.result(bits)
+    if not (np.array_equal(whole.bits, bits) and whole.max_state == got.max_state and whole.q_max == got.q_max
+            and np.array_equal(whole.state_trace_max, got.state_trace_max)):
+        raise BuildFailed("the compiled chain modulator does not give the same bits in pieces, so it is not used")
     s, want = 7, []
     for _ in range(16):
         s, u = R.splitmix64_uniform(s)
@@ -660,6 +678,59 @@ def _mod_chain(lib, x, loop, dither):
         raise ValueError("the compiled chain loop refused its arguments")
     return ModResult(bits=bits, clips=[int(v) for v in clips], overloads=int(overloads.value),
                      max_state=float(max_state.value), q_max=float(q_max.value), state_trace_max=trace)
+
+
+class ChainRun:
+    """A ChainLoop run in pieces from the zero state, compiled: call `piece(x, last)` with each stretch of the input in
+    turn (any lengths), `last` on the final one. The bits, trace and counts are those of the whole run in one call
+    (dac.dsd.reference.ChainRun is the definition)."""
+
+    def __init__(self, loop, dither=None, lib: Optional[ctypes.CDLL] = None):
+        from dac.dsd.reference import ChainLoop, Dither
+        if dither is None:
+            dither = Dither()
+        if not isinstance(loop, ChainLoop):
+            raise ValueError("a run in pieces needs a ChainLoop")
+        if not isinstance(dither, Dither):
+            raise ValueError("dither must be a Dither")
+        self._lib = _require() if lib is None else lib
+        self.loop, self.dither = loop, dither
+        self._c = np.ascontiguousarray(loop.c, dtype=np.float64)
+        self._g = np.ascontiguousarray(loop.g, dtype=np.float64)
+        self._clip = np.ascontiguousarray(loop.clip, dtype=np.float64)
+        self._s = np.zeros(loop.order + 1, dtype=np.float64)
+        self._clips = np.zeros(loop.order, dtype=np.int64)
+        self._st = ChainState(rng=_seed(dither))
+        self._trace: list = []
+        self.ended = False
+
+    def piece(self, x, last: bool = False) -> np.ndarray:
+        """The bits (uint8) of the next stretch of the input."""
+        if self.ended:
+            raise ValueError("the run has ended")
+        xa = _input(x)
+        n = xa.size
+        bits = np.zeros(n, dtype=np.uint8)
+        trace = np.zeros(_trace_len(n) + 1, dtype=np.float64)
+        lp = self.loop
+        nt = self._lib.dacnative_chain_piece(
+            _ptr(xa, _D), n, _ptr(self._c, _D), _ptr(self._g, _D), _ptr(self._clip, _D), lp.order, lp.b0, lp.step,
+            self.dither.pp, _ptr(bits, _U8), _ptr(trace, _D), _ptr(self._s, _D), _ptr(self._clips, _I64),
+            ctypes.byref(self._st), int(bool(last)))
+        if nt < 0:
+            raise ValueError("the compiled chain loop refused its arguments")
+        self._trace.append(trace[:nt])
+        self.ended = bool(last)
+        return bits
+
+    def result(self, bits):
+        """The run's ModResult, once it has ended, with the bits the caller gathered (or None)."""
+        from dac.dsd.reference import ModResult
+        if not self.ended:
+            raise ValueError("the run has not ended")
+        return ModResult(bits=bits, clips=[int(v) for v in self._clips], overloads=int(self._st.overloads),
+                         max_state=float(self._st.max_state), q_max=float(self._st.q_max),
+                         state_trace_max=np.concatenate(self._trace) if self._trace else np.zeros(0))
 
 
 def splitmix(seed: int, n: int) -> np.ndarray:

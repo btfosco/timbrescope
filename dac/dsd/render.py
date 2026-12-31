@@ -79,9 +79,10 @@ from dac import thresholds as _T
 from dac.dsd import checks as _C
 from dac.dsd import figures as _F
 from dac.dsd import ntf as _NT
+from dac.dsd import pieces as _PC
 from dac.dsd import profiles as _P
 from dac.dsd.modulate import modulate
-from dac.dsd.reference import Dither, MASK64
+from dac.dsd.reference import ChainLoop, Dither, MASK64
 from dac.errors import SignalRefused
 from dac.files import dop as _DOP
 
@@ -271,10 +272,35 @@ def _envelope(fade: int, n_sig: int) -> np.ndarray:
     return np.concatenate([up, np.ones(n_sig), up[::-1]])
 
 
-def _input(unit: np.ndarray, scale: float, fade: int, n_sig: int) -> np.ndarray:
-    P = unit.size
-    idx = np.arange(-fade, n_sig + fade, dtype=np.int64) % P
-    return unit[idx] * (scale * _envelope(fade, n_sig))
+class _Input:
+    """A channel's whole input, given a stretch at a time (a dac.dsd.pieces.Source): the unit period repeated, its frame
+    0 at the first sample after the fade in, times `scale` and the envelope. `n` is its length. A stretch is the same
+    numbers as that part of the whole."""
+
+    def __init__(self, unit: np.ndarray, scale: float, fade: int, n_sig: int):
+        self.unit, self.scale, self.fade, self.n_sig = unit, scale, fade, n_sig
+        self.up = _envelope(fade, 0)[:fade]
+        self.n = n_sig + 2 * fade
+
+    def __call__(self, start: int, stop: int) -> np.ndarray:
+        env = np.ones(stop - start)
+        end = self.fade + self.n_sig                      # where the fade out starts
+        a, b = start, min(stop, self.fade)
+        if a < b:
+            env[a - start:b - start] = self.up[a:b]
+        a, b = max(start, end), stop
+        if a < b:
+            env[a - start:b - start] = self.up[::-1][a - end:b - end]
+        idx = np.arange(start - self.fade, stop - self.fade, dtype=np.int64) % self.unit.size
+        return self.unit[idx] * (self.scale * env)
+
+
+def _modulated(source, n: int, loop, dither: Dither):
+    """One channel's run of the n samples `source` gives: whole when they are one piece, else in pieces
+    (dac.dsd.pieces), the same bits, counts and trace."""
+    if n <= _PC.PIECE_SAMPLES or not isinstance(loop, ChainLoop):
+        return modulate(source(0, n), loop, dither)
+    return _PC.modulate(source, n, loop, dither)
 
 
 def _read_lines(bits_sig: np.ndarray, rate: int, period: int, lines) -> Optional[Tuple[float, float, str]]:
@@ -286,7 +312,9 @@ def _read_lines(bits_sig: np.ndarray, rate: int, period: int, lines) -> Optional
     Hz at 44.1 kHz) would read low there, and the correction would then raise the level sent [design 5.5 "Level
     accuracy"]."""
     top = max([_T.UPPER_BAND_EDGE_HZ] + [float(k) * rate / period for k, _ in lines])
-    sp, how = _F.in_band_spectrum(bits_sig, rate, period=period, band=(20.0, top))
+    # a long stream's first decimator stages are run in pieces: the same reading, without the stream as floats
+    y, ry = _PC.reduced(bits_sig, rate, top, period) if len(bits_sig) > _PC.PIECE_SAMPLES else (bits_sig, rate)
+    sp, how = _F.in_band_spectrum(y, ry, period=period // (rate // ry), band=(20.0, top))
     band = (sp.f >= 20.0) & (sp.f <= _T.UPPER_BAND_EDGE_HZ)
     if not np.any(band):
         return None
@@ -448,7 +476,8 @@ def _refuse_unstable(counts: Dict[str, Any], prof, rate: int, allow_unstable: bo
 def _prepared(spec, prof, plan, level, fade, n_sig, run, correction, notes):
     """(each driven channel's unit period, the scale, the gain, the runs that stand as made) for _make: the level
     corrected once from the first driven channel's stream [design 5.5 "Level accuracy"], `correction` and `notes`
-    filled as the stream's figures and notes carry them. `run(x, c)` is channel c's modulator."""
+    filled as the stream's figures and notes carry them. `run(source, c)` is channel c's modulator, `source` an
+    _Input."""
     rate = int(spec.rate)
     kind = spec.kind
     loop = prof.loop
@@ -465,7 +494,7 @@ def _prepared(spec, prof, plan, level, fade, n_sig, run, correction, notes):
         # [design 5.5 "Level accuracy"]: read the decoded level once on the first driven channel and adjust the
         # input
         c0 = driven[0]
-        r0 = run(_input(units[c0], scale, fade, n_sig), c0)
+        r0 = run(_Input(units[c0], scale, fade, n_sig), c0)
         lines0 = [(k, a * scale) for (c, k, a, ph, role, order) in plan.lines if c == c0]
         read = _read_lines(r0.bits[fade:fade + n_sig], rate, period, lines0)
         correction["linearDb"] = float(-20.0 * math.log10(abs(complex(_NT.stf_of(
@@ -478,6 +507,7 @@ def _prepared(spec, prof, plan, level, fade, n_sig, run, correction, notes):
             correction["how"] = read[2]
             if gain == 1.0:
                 results[c0] = r0
+            del r0
         else:
             correction["measuredDb"] = None
             correction["appliedDb"] = 0.0
@@ -488,12 +518,13 @@ def _prepared(spec, prof, plan, level, fade, n_sig, run, correction, notes):
     return units, scale, gain, results
 
 
-def channel_input(spec: _M.SignalSpec, *, seconds: float, channel: int = 0, prof: Any = None) -> np.ndarray:
-    """The input render() gives channel `channel`'s modulator for `spec` (a driven channel of a signal with a plan):
-    faded in and out, divided by the loop's signal transfer and corrected by the level read from the stream, exactly
-    as render() makes it, with the same dither seeds. `prof` is the profile (by default the one render() would
-    choose); no level limit is applied. The profiles' highest levels are measured on it, so that each is measured
-    with the signal as used [design 5.5 "The modulators": "measured with all of them as used"]."""
+def channel_source(spec: _M.SignalSpec, *, seconds: float, channel: int = 0, prof: Any = None) -> _Input:
+    """The input render() gives channel `channel`'s modulator for `spec` (a driven channel of a signal with a plan), as
+    a source a stretch at a time (dac.dsd.pieces.Source, its length `.n`): faded in and out, divided by the loop's
+    signal transfer and corrected by the level read from the stream, exactly as render() makes it, with the same
+    dither seeds. `prof` is the profile (by default the one render() would choose); no level limit is applied. The
+    profiles' highest levels are measured on it, so that each is measured with the signal as used [design 5.5 "The
+    modulators": "measured with all of them as used"]."""
     _check(spec, seconds)
     seconds = float(seconds)
     rate = int(spec.rate)
@@ -505,11 +536,17 @@ def channel_input(spec: _M.SignalSpec, *, seconds: float, channel: int = 0, prof
         prof = choose_profile(spec, _peak_db(spec, spec.kind, float(level), plan.peak_over_rms))
     _, fade, n_sig = _sections(rate, seconds)
 
-    def run(x: np.ndarray, c: int):
-        return modulate(x, prof.loop, Dither(prof.dither.pp, channel_seed(spec.seed, c)))
+    def run(x: _Input, c: int):
+        return _modulated(x, x.n, prof.loop, Dither(prof.dither.pp, channel_seed(spec.seed, c)))
 
     units, scale, gain, _ = _prepared(spec, prof, plan, level, fade, n_sig, run, {}, [])
-    return _input(units[channel], scale * gain, fade, n_sig)
+    return _Input(units[channel], scale * gain, fade, n_sig)
+
+
+def channel_input(spec: _M.SignalSpec, *, seconds: float, channel: int = 0, prof: Any = None) -> np.ndarray:
+    """channel_source's whole input in one array."""
+    x = channel_source(spec, seconds=seconds, channel=channel, prof=prof)
+    return x(0, x.n)
 
 
 def _make(spec, seconds, prof, plan, level, peak_db, allow_unstable) -> _M.DsdStream:
@@ -530,8 +567,8 @@ def _make(spec, seconds, prof, plan, level, peak_db, allow_unstable) -> _M.DsdSt
     lines_out: List[_M.Line] = []
     period = 0
 
-    def run(x: np.ndarray, c: int):
-        return modulate(x, loop, Dither(prof.dither.pp, channel_seed(spec.seed, c)))
+    def run(x, c: int):
+        return _modulated(x, n_mod, loop, Dither(prof.dither.pp, channel_seed(spec.seed, c)))
 
     if kind == "silence":
         bits[lead_s:lead_s + n_mod] = _DOP.silence_bits(n_mod, 1)
@@ -544,13 +581,14 @@ def _make(spec, seconds, prof, plan, level, peak_db, allow_unstable) -> _M.DsdSt
             if c in results:
                 continue
             if c in driven and plan is not None:
-                results[c] = run(_input(units[c], scale * gain, fade, n_sig), c)
+                results[c] = run(_Input(units[c], scale * gain, fade, n_sig), c)
             elif c not in driven and spec.zero == "codes":
                 results[c] = None             # the silence pattern on an undriven channel
             else:
-                results[c] = run(np.zeros(n_mod), c)
+                results[c] = run(lambda a, b: np.zeros(b - a), c)
+        del units
         for c in range(2):
-            r = results[c]
+            r = results.pop(c)
             if r is None:
                 bits[lead_s:lead_s + n_mod, c] = _DOP.silence_bits(n_mod, 1)[:, 0]
                 continue
@@ -581,7 +619,7 @@ def _make(spec, seconds, prof, plan, level, peak_db, allow_unstable) -> _M.DsdSt
                     for ch in range(2)]
     figs = _F.stream_figures(bits[lead:total - tail], rate, tone_hz=None if plan is None else plan.tone_hz,
                              period=period if period and period <= n_sig else 0, lines_hz=lines_hz)
-    whole = max(_F.modulation_peak(bits[:, c]) for c in range(2))
+    whole = max(_PC.modulation_peak(bits[:, c]) for c in range(2))
     figs["peakModulationWhole"] = whole
     figs["limitsOk"]["peakModulation"] = bool(figs["limitsOk"]["peakModulation"] and whole <= _T.DSD_MOD_LIMIT + 1e-12)
     figs["levelCorrection"] = correction
