@@ -103,6 +103,41 @@ def test_the_clock_names_the_part_it_was_read_from(clean):
     assert _by_key(_run("lowlevel.x18_clock", parts, other), "")["clockPpm"] == []
 
 
+def test_a_borrowed_clock_fit_is_said_of_the_stream_it_was_made_from(clean):
+    def timed_by(part, how):
+        return dataclasses.replace(part, capture=dataclasses.replace(part.capture, meta=dict(part.capture.meta, analysis=how)))
+    parts = {"dsd:t0": clean["dsd:t0"], "dsd:t60": timed_by(clean["dsd:t60"], {"fit": "session", "fitFrom": "dsd:t0"})}
+    only = {"dsd:t60": parts["dsd:t60"]}
+    times = {n: dataclasses.replace(p, capture=dataclasses.replace(p.capture, meta=dict(p.capture.meta, atS=float(i))))
+             for i, (n, p) in enumerate(parts.items())}
+    for over, want in (("dsd:t0", ["dsd:t0"]), ("dsd:t60", [])):
+        assert _by_key(_run("lowlevel.x18_clock", times, (over,)), "")["clockDriftOverTime"] == want
+        head = _by_key(_run("lowlevel.x18_clock", dict(reversed(list(parts.items()))), (over,)), "")
+        assert head["clockPpm"] == head["clockDrift"] == want
+    # its own fit, or one whose part is not in the run's: its own stream
+    assert _by_key(_run("lowlevel.x18_clock", only, ("dsd:t60",)), "")["clockPpm"] == ["dsd:t60"]
+
+
+def test_the_analysis_says_which_part_a_borrowed_fit_was_made_from(native, tmp_path, monkeypatch):
+    from app import dacanalyse as DA
+    monkeypatch.setattr(RUN, "DSD_WAIT_S", 1.0)
+    own = RUN._own_fit
+
+    def refused(capture, span, rate, lines, info, *a):
+        if capture.spec.fmt == "dsd" and capture.spec.level == -60.0:
+            info["why"].append("Its own lines could not time the DAC's clock")
+            return None
+        fit = own(capture, span, rate, lines, info, *a)
+        info["unresolvedHz"] = []       # (as with a tone off the USB frame rates: only then is a fit carried on)
+        return fit
+    monkeypatch.setattr(RUN, "_own_fit", refused)
+    _APP._demo(tmp_path, "dac", _APP._settings(acquisitionS=0.25))
+    how = {got[0].name: got[0].capture.meta["analysis"] for got in DA._CACHE.values()}
+    assert how["dsd:t60"]["fit"] == "session", how["dsd:t60"]
+    src = how["dsd:t60"]["fitFrom"]
+    assert src != "dsd:t60" and how[src]["fit"] == "own" and "fitFrom" not in how[src]
+
+
 # ---- the DSD measurements ------------------------------------------------------------------------------------------------
 
 def test_s7_and_s8_and_s13(native, streams):

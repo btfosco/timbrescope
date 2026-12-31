@@ -2508,6 +2508,7 @@ def analyse(raw: Any, s: dict) -> dict:
     parts: Dict[str, _M.Part] = {}
     reports: Dict[str, Any] = {}
     session: Optional[_M.ClockFit] = None
+    session_of = ""                                         # the part that fit was made from
     for entry in meta.get("parts") or []:
         got = _analysed(raw, entry, session, single_clock, char_obj, char_key, notes, pre_checks, route)
         if got is None:
@@ -2520,9 +2521,11 @@ def analyse(raw: Any, s: dict) -> dict:
         # of a line that timed it [design 8.3]: the line found there could be the other clock's alone (dac.run's rule)
         # (nor one that may have lost frames as it was captured: a break there is the capture's)
         how = part.capture.meta.get("analysis") or {}
+        if how.get("fit") == "session":
+            how["fitFrom"] = session_of                     # (what is read on it rests on that part's stream)
         if how.get("fit") == "own" and not part.capture.meta.get("losses") and not how.get("unresolvedHz") and part.grid is not None \
                 and not _first_unsound(part):
-            session = part.grid.fit
+            session, session_of = part.grid.fit, part.name
 
     # [design 8.4]: the session's clock verdict from its strongest tone; a part that is not a sine (a square) only
     # when no sine part was checked (the program's own rule)

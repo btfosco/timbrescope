@@ -1702,6 +1702,13 @@ def x15_jitter(inp: MeasInput) -> Result:
 
 # ---- X18 the clock ------------------------------------------------------------------------------------------------------
 
+def _fit_made_from(inp: MeasInput, part: Part) -> Part:
+    """The part whose tone gave `part` its clock fit: itself, or the one the session's fit was carried from
+    (app.dacanalyse, analysis "fitFrom")."""
+    how = (part.capture.meta or {}).get("analysis") or {}
+    return inp.parts.get(how.get("fitFrom"), part) if how.get("fit") == "session" else part
+
+
 CLOCK_PREFER = ("t20", "t0", "t1", "t6", "t60", "ladder:-20")
 
 
@@ -1729,7 +1736,7 @@ def x18_clock(inp: MeasInput) -> Result:
     sig = f.sigma_s
     res.readings.append(_value("clockSigma", "Timing scatter about the fit", None if not math.isfinite(sig)
                                else sig * 1e9, UNIT_NS, "", reason="fewer than two blocks in the record"))
-    _peak_marked(res.readings, -3, [head])              # [SA-CD Part 2 D.3.1]: a DSD stream over its limit is said
+    _peak_marked(res.readings, -3, [_fit_made_from(inp, head)])    # [SA-CD Part 2 D.3.1]: a DSD stream over its limit
     # the drift over the run from the parts their fit describes: not one timed by a tone over the continuity share of
     # its rate (the rate check's, its image beside it; at 176.4 kHz its fit read 1246 ppm and the drift -9.2 ppm/s)
     from dac.pathcheck import CONTINUITY_TOP_SHARE as _TOP
@@ -1744,7 +1751,7 @@ def x18_clock(inp: MeasInput) -> Result:
         slope = float(np.polyfit(ts, pp, 1)[0]) if np.ptp(ts) > 0 else None
         res.readings.append(_value("clockDriftOverTime", "Clock drift over the run", slope, "ppm/s", "",
                                    reason="the parts were read at one time", notes=(note,)))
-        _peak_marked(res.readings, -1, [inp.parts[k] for k, _, _ in timed])
+        _peak_marked(res.readings, -1, [_fit_made_from(inp, inp.parts[k]) for k, _, _ in timed])
         res.series.append(_A17.linked(Series(key="clock", label="Clock offset", view="clock",
                                              x=[float(v) for v in ts], y=[float(v) for v in pp], x_unit="s",
                                              y_unit="ppm", kind="points"),
