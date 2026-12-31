@@ -908,8 +908,8 @@ and feedback are queued in issue #6.
     - [ ] layout: All results cuts its second row of cards; Gain at 1 kHz's table clips its last row; Frequency
           response shows four pairs of end frequencies with no label for each pair's role; in Monochrome the
           right channel's dashes and THD's dashes look alike
-    - [ ] proposed, not changed (cabling words change only on the owner's word): CMRR's common-mode prompt; one
-          statement for the Impedance jig's IN− wiring in the hookup and the input panel
+    - [ ] proposed, not changed (cabling words change only on the owner's word): CMRR's common-mode prompt. (The
+          Impedance jig's IN− wiring, stated in two ways, was decided on 31 December 2026: section 2)
   - Left from 0.47.0 (the Analyzer page, for a first-time reader); behaviour, or the owner's word:
     - [x] (0.53.0: Characterise…'s option times the clock too, and Measured uses it)
           Sample-rate settling time, Measured: only a script can time the figure it uses, and the times that
@@ -952,7 +952,7 @@ and feedback are queued in issue #6.
     - [ ] a regrade request refused for another run also ends a regrade standing on the run on show
   - Left from 0.43.0 (the wording and names the owner decided):
     - [ ] a change of "DUT volume control" changes the volume tick's words without withdrawing a confirmed hookup
-          (that setting is not part of the hookup's key): the owner's to decide
+          (that setting is not part of the hookup's key). Decided 31 December 2026: it withdraws it (section 2)
     - [ ] a mixed loopback's tick keeps its earlier pin-by-pin sentences, joined into one
     - [ ] the DAC's interchannel phase is still marked "L−R" (it is read left less right)
   - Left from 0.42.0 (the idle input checked before a level is raised):
@@ -1637,7 +1637,8 @@ and feedback are queued in issue #6.
         person enters. Over USB straight from the Mac: not planned, since macOS's own audio system has no DSD format
         and an app could send DSD there only by taking the whole USB device away from macOS. A new route that plays
         to a DAC gets a hookup confirmation of its own. The endpoint cannot report the DAC's volume, mute or sole
-        use, and a network transport is refused today: what the program does instead is decided with those words
+        use, and a network transport is refused today. Decided 31 December 2026: the route plays only after the
+        person confirms that the streamer's volume is fixed and does not attenuate, and the first tone is quiet
   - [ ] the DAC check and the hookup confirmation keyed on the device that is named; later runs show the path
         words of the last check
   - [ ] reports, CSV files and archives without the analyzer's serial number unless it is asked for; safer
@@ -1829,6 +1830,16 @@ and feedback are queued in issue #6.
         is confirmed for this analyzer
   - [ ] the labels i, j, k, l and o of the list of 23 December (issue #6) are renamed as listed there; m and n are
         checked first against what their settings do
+- [ ] answered by the owner on 31 December 2026, to build with 0.81.0. Each only adds a confirmation or corrects words:
+  - [ ] question 1: connecting a different analyzer withdraws the hookup confirmation
+  - [ ] question 8: changing DUT volume control withdraws the hookup confirmation
+  - [ ] question 11: with IN R as the reference of a frequency response, the hookup describes that wiring, and so do
+        the drawing and the pin list. The exact words are proposed on issue #6 and wait for the owner's yes
+  - [ ] question 14: the impedance jig's terminators are stated as in its hookup sentence in every place (the input
+        panel says "terminators on IN−", or "no terminators" with balanced inputs)
+- [ ] a general rule from the owner (31 December 2026): the same thing is said in the same way everywhere in the app.
+      It holds for every build from now on. One pass over what is there already comes with the names pass: wiring first
+      (hookup sentences, drawing, panels, help), then settings, readings and units
 - [ ] two of the 28 questions were already decided by the owner, so they are closed as decided (31 December 2026), to
       build with the small items:
   - [ ] question 15: the buttons under the result cards always have a row of their own, in windows 1240 to 1439
@@ -1850,10 +1861,11 @@ and feedback are queued in issue #6.
 - [x] Native DSD sent by the app: which network endpoint comes first. Settled 31 December 2026: a sender for
       ZeeFlow v1, a public protocol
 - [x] Native DSD over USB straight from the Mac. Settled 31 December 2026: not planned (see item 7)
-- [ ] native DSD sent by the app (31 December 2026): the words of the hookup confirmation for the new route; whether
-      a route may play at all where the program cannot read the DAC's volume, mute or sole use (a network transport
-      is refused today); whether the first tone is played at a low level; how the DAC behind the endpoint is named.
-      They are the owner's; a proposal comes with the design
+- [x] native DSD sent by the app: whether a route may play where the program cannot read the volume. Answered
+      31 December 2026: yes, once the person confirms that the streamer's volume is fixed and does not attenuate. The
+      first tone on that route is quiet
+- [ ] native DSD sent by the app: the words of its hookup confirmation. Proposed on issue #6 on 31 December 2026; the
+      owner approves or changes them
 - [ ] the DSD pattern check (31 December 2026): its rework comes after the review points of item 8, as a release of
       its own (taken); or next, which moves everything after it by about a week
 
