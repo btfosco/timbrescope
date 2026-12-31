@@ -1749,8 +1749,9 @@ and feedback are queued in issue #6.
       done, and only their disagreements come back). On 28 both advise what is built, so those are closed as built;
       five went back to the owner
 - [ ] adopted on the advisers' agreement (30 December 2026), to build:
-  - [ ] the DAC check "DAC runs at the rate sent" is renamed "Signal reaches the DAC at the rate sent": it confirms
-        that nothing resampled the signal, not the converter's clock
+  - [ ] the DAC check "DAC runs at the rate sent" gets a name that claims only what it confirms (that nothing
+        resampled the signal, not the converter's clock) and is a noun phrase: "Sample rate preservation", unless the
+        owner prefers "Delivered sample rate" (the advisers differ)
   - [ ] Loop inversion's choices read "Included" and "Not included" (Automatic as now)
   - [ ] an intermodulation run of early November 2026 with no record of its reference tone is recalculated as it was
         made, with the reference marked as inferred (one saved run is checked against its original figures first)
@@ -1761,6 +1762,11 @@ and feedback are queued in issue #6.
         is confirmed for this analyzer
   - [ ] the labels i, j, k, l and o of the list of 23 December (issue #6) are renamed as listed there; m and n are
         checked first against what their settings do
+- [ ] the names pass (30 December 2026): of the 858 names in the window that had never been reviewed one by one, the
+      two advisers found about 160 to rename, in two rounds; about 700 stand as built. Both advise the same name for
+      91, and 25 more follow from the rules both accept. On 45 they differ on the words: the choice taken for each is
+      listed for the owner. Issue #6's comment of 30 December lists every name. To build as one release of its own; in
+      it the names that stand are marked as decided
 
 ## 3. Needs the bench
 
