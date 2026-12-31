@@ -66,6 +66,12 @@ def modulate(source: Source, n: int, loop: ChainLoop, dither: Dither = Dither(),
             return run.result(bits)
 
 
+def _piece(piece: int) -> int:
+    if int(piece) < 1:
+        raise ValueError(f"a piece is 1 sample or more, not {piece!r}")
+    return int(piece)
+
+
 def _margin(rate: int, out_rate: int, pass_hz: float) -> int:
     return _F.edge_samples(rate, out_rate, pass_hz) + 1
 
@@ -74,7 +80,7 @@ def decimate(bits_ch: np.ndarray, rate: int, out_rate: int, *, pass_hz: Optional
              piece: int = DECIMATED_PIECE) -> np.ndarray:
     """dac.dsd.figures.decimate made `piece` output samples at a time, each piece from the stretch of the stream it
     depends on: the same samples, holding only the output and one stretch as floating-point numbers."""
-    rate, out_rate, piece = int(rate), int(out_rate), int(piece)
+    rate, out_rate, piece = int(rate), int(out_rate), _piece(piece)
     p = _F.PASS_SHARE * out_rate if pass_hz is None else float(pass_hz)
     m = rate // out_rate
     n = len(bits_ch) // m
@@ -111,7 +117,7 @@ def reduced(bits_ch: np.ndarray, rate: int, band_hi: float, unit: int = 1):
 
 def modulation_peak(bits_ch: np.ndarray, piece: int = PIECE_SAMPLES) -> float:
     """dac.dsd.figures.modulation_peak over a long stream, in stretches that overlap by one window less a bit."""
-    n, w = len(bits_ch), _F.MOD_WINDOW
+    n, w, piece = len(bits_ch), _F.MOD_WINDOW, _piece(piece)
     if n <= piece + w:
         return _F.modulation_peak(bits_ch)
     return max(_F.modulation_peak(bits_ch[a:min(n, a + piece + w - 1)]) for a in range(0, n - w + 1, piece))

@@ -101,10 +101,15 @@ def run_source(source: Callable[[int, int], np.ndarray], n: int, loop: Any, pp: 
     held whole: the same counts, whatever the pieces. The bits are left out unless keep_bits."""
     from dac.dsd.pieces import PIECE_SAMPLES
     from dac.dsd.reference import MASK64
-    n, order, piece = int(n), loop.order, int(piece or PIECE_SAMPLES)
+    n, order, piece = int(n), int(loop.order), PIECE_SAMPLES if piece is None else int(piece)
+    if n < 0 or piece < 1:
+        raise ValueError(f"a run has 0 samples or more in pieces of 1 or more, not {n} in pieces of {piece}")
     c = np.ascontiguousarray(loop.c, dtype=np.float64)
     g = np.ascontiguousarray(loop.g, dtype=np.float64)
     cl = np.ascontiguousarray(loop.clip if clip is None else clip, dtype=np.float64)
+    for what, a in (("c", c), ("g", g), ("clip", cl)):
+        if a.shape != (order,):                          # (the probe reads `order` of each)
+            raise ValueError(f"a loop of order {order} has {order} values of {what}, not an array of shape {a.shape}")
     bits = np.zeros(n, np.uint8) if keep_bits else None
     st = ProbeRun(rng=int(seed) & MASK64, first_i=-1, first_k=-1, void_i=-1)
     D, U = ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_uint8)

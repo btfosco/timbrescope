@@ -233,6 +233,8 @@ def design(rate: int, out_rate: int, pass_hz: Optional[float] = None,
     stages = []
     f_in = float(rate)
     reject_db = float(reject_db)
+    if not 0.0 < reject_db < math.inf:
+        raise ValueError(f"a stop band is down by a number of dB above 0, not {reject_db!r}")
     est_db = reject_db + (DESIGN_DB - REJECT_DB)
     beta = _kaiser_beta(est_db)
     while f_in > out_rate:
@@ -243,6 +245,7 @@ def design(rate: int, out_rate: int, pass_hz: Optional[float] = None,
         if half % 2 == 0:
             half += 1                       # odd: the end taps are odd offsets, so not zero
         grid = np.linspace(stop_lo, stop_hi, 4096)
+        most = 2 * half + 16                # the estimate is within a few taps where doubles reach that far down at all
         while True:
             h = _halfband_taps(half, beta)
             worst = float(np.max(np.abs(_amplitude(h, grid, f_in))))
@@ -250,6 +253,9 @@ def design(rate: int, out_rate: int, pass_hz: Optional[float] = None,
             if worst_db <= -reject_db - 1.0:
                 break
             half += 2
+            if half > most:
+                raise ValueError(f"no filter in double precision is {reject_db:g} dB down over the whole stop band (this "
+                                 f"one stays at {-worst_db:.0f} dB)")
         stages.append(Stage(f_in, half, beta, tuple(float(v) for v in h), worst_db))
         f_in /= 2.0
     return tuple(stages)

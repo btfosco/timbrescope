@@ -55,6 +55,8 @@ def bit_pieces(bits, step: int, max_channels: int = 2):
     """(samples, channels, pieces) of DSD bits given as one array or as a list of arrays that follow one another:
     `pieces` gives them as as_bits does, `step` samples at a time (the last what is left), so a writer never holds the
     whole again beside them."""
+    if int(step) < 1:
+        raise ValueError(f"the stretches are 1 sample or more, not {step!r}")
     parts = [as_bits(b, max_channels) for b in (bits if isinstance(bits, (list, tuple)) else [bits])]
     ch = parts[0].shape[1] if parts else 0
     if not parts or any(p.shape[1] != ch for p in parts):
