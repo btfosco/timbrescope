@@ -918,7 +918,7 @@ class _DopDecoder:
         if lock[pad:pad + n].any():
             bits, _ = _dop.unpack(words)
             x = 2.0 * bits.astype(float) - 1.0                  # a 1 bit is a rising output [SA-CD Part 2 E.4]
-            x[~np.repeat(marked, _dop.BITS_PER_WORD)] = 0.0                     # no DSD where no DoP: the decoder hears nothing
+            x[~np.repeat(marked, _dop.BITS_PER_WORD)] = 0.0     # no DSD where no DoP: the decoder hears nothing
             spec = np.fft.rfft(x, axis=0)
             f = np.arange(spec.shape[0]) * float(_dop.dsd_rate_of_carrier(self.rate)) / len(x)
             spec *= (_dsd_response(dsd, f, self.rate) * _dsd_gain(dsd))[:, None]
