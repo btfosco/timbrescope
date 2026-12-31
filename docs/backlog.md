@@ -1613,6 +1613,24 @@ and feedback are queued in issue #6.
         Mac's own audio output no DSD is played to a real device at any rate (see "Not built" under 0.30.0: devices
         are listed without DoP), and that stays as it is. Read on 31 December 2026: the quiet loop's design needs
         another way of solving at these rates; a DSD1024 stream is made in pieces or needs several gigabytes
+  - [ ] the USB link to the analyzer (a close look asked for on 31 December 2026; placed after DSD512 and DSD1024, as
+        0.79.1). The app drives the analyzer itself through libusb, from inside the app: nothing is installed into
+        macOS, and an app without a developer's signature needs no permission for it. Two outside readings agree.
+        Found, each to be shown by a test before it is cured:
+    - [ ] the installer's check runs the app with USB shut off and never loads the app's own libusb library; the
+          built app has not been opened with a real analyzer yet
+    - [ ] a failure to open the analyzer always blames another program; it should say the step that failed with
+          libusb's own error, and name the other causes (a driver of macOS holding the device, an accessory not yet
+          allowed on a portable Mac)
+    - [ ] the two event threads end silently on an interrupted wait, and the reading then fails on a time limit
+    - [ ] the keepalive closes the link under a live reading when it finds the analyzer unplugged
+    - [ ] after sleep and wake the analyzer is on the bus again, so a stale link counts as a passing fault and is
+          not opened again
+    - [ ] transfers that do not come back after a cancel: a continuous reading lets the next one start, and a single
+          one lets go of them
+    - [ ] the hold against App Nap covers two kinds of job, not every reading; a single reading's time limit does
+          not grow with the number of transfers queued
+    - [ ] a sibling model with another product id is opened and told to stop before its interfaces are read
   - [ ] native DSD sent by the app (asked 31 December 2026; placed after DSD512 and DSD1024): the app sends its DSD
         test signals to the DAC by itself, without DoP. First to a network endpoint, as a sender for ZeeFlow v1, a
         public protocol that carries native DSD up to DSD1024 to a streamer; the endpoint is a host and port that the
