@@ -582,7 +582,7 @@ def test_x18_clock_equals_the_simulated_offset():
     res = meas.run("lowlevel.x18_clock", _inp({"t20": p}))
     _readable(res)
     assert abs(_get(res, "clockPpm").value - 37.3) < 0.01
-    assert any("unknown accuracy" in n for n in _get(res, "clockPpm").notes)
+    assert any("whose accuracy is unknown" in n for n in _get(res, "clockPpm").notes)
     assert _get(res, "clockDriftOverTime").is_dash
     # stab parts at known times: the drift over the run
     parts = {}
