@@ -96,11 +96,11 @@ def _family_base(rate: int) -> int:
     raise ValueError(f"{rate} Hz is not a DSD rate of the 44.1 kHz or 48 kHz family")
 
 
-def grid_rate(rate: int, fs_capture: int) -> int:
+def grid_rate(rate: int, fs_capture: int, kind: str = "pcm") -> int:
     """The grid for a DAC at ``rate`` captured at ``fs_capture``: the smallest whole multiple of the DAC's rate at or
     above the capture rate [design 8.2], so the signal's period is a whole number of grid samples and the capture is
     never narrowed. 220500 for a 44.1 kHz DAC at 192 kHz capture, 192000 for 48 kHz; at 384 kHz capture 396900 and
-    384000. A DSD rate (dac.thresholds.DSD_RATES, or any rate from the lowest of them up) maps to its PCM family, 44100
+    384000. `kind` says what the rate is: "pcm", or "dsd" for a DSD stream's bit rate, which maps to its PCM family, 44100
     or 48000 Hz: a DSD64 stream at 192 kHz capture has the 220500 Hz grid.
 
     For the 44.1 kHz family at 384 kHz capture this is 396900 (9 x 44100), not twice the 220500 grid: [design 8.2]
@@ -109,7 +109,9 @@ def grid_rate(rate: int, fs_capture: int) -> int:
     rate, fs_capture = int(rate), int(fs_capture)
     if rate <= 0 or fs_capture <= 0:
         raise ValueError(f"rates must be above 0 Hz, not {rate} and {fs_capture}")
-    base = _family_base(rate) if rate >= min(_T.DSD_RATES) else rate
+    if kind not in ("pcm", "dsd"):
+        raise ValueError(f"a rate is of the kind pcm or dsd, not {kind!r}")
+    base = _family_base(rate) if kind == "dsd" else rate
     return base * -(-fs_capture // base)
 
 
@@ -318,7 +320,7 @@ def grid_period(period_dac: int, rate: int, fs_grid: int) -> int:
 
 
 def to_grid(capture: Capture, fit: ClockFit, period_dac: int, rate: int, *, periods: Optional[int] = None,
-            lead_s: float = 0.0, native: Optional[bool] = None) -> GridRecord:
+            lead_s: float = 0.0, native: Optional[bool] = None, kind: str = "pcm") -> GridRecord:
     """The capture on the DAC's grid [design 8.2]: both channels resampled at the instants the fit gives, a whole number
     of the signal's periods long.
 
@@ -326,7 +328,7 @@ def to_grid(capture: Capture, fit: ClockFit, period_dac: int, rate: int, *, peri
     the signal as sent is at grid sample 0) after ``lead_s`` seconds of capture and the kernel's reach. ``periods``
     None takes as many whole periods as the capture holds; a number asks for exactly that many, and a capture too short
     for them is a ValueError saying how many frames more it needs. ``period_dac`` 0 (a signal with no period) takes
-    every grid sample the capture holds, with ``periods`` 0."""
+    every grid sample the capture holds, with ``periods`` 0. ``kind``: what ``rate`` is ("pcm" or "dsd", grid_rate)."""
     fs_c, rate, period_dac = int(capture.fs), int(rate), int(period_dac)
     if int(fit.fs_capture) != fs_c:
         raise ValueError(f"the fit is for {fit.fs_capture} Hz capture, the capture is at {fs_c} Hz")
@@ -342,7 +344,7 @@ def to_grid(capture: Capture, fit: ClockFit, period_dac: int, rate: int, *, peri
     right = np.asarray(capture.right, dtype=np.float64)
     if left.shape != right.shape or left.ndim != 1:
         raise ValueError("the capture's two channels must be one-dimensional and of one length")
-    fs_g = grid_rate(rate, fs_c)
+    fs_g = grid_rate(rate, fs_c, kind)
     kt = kernel_table(fs_c, fs_g)
     p_grid = grid_period(period_dac, rate, fs_g) if period_dac else 0
     n_c = left.size

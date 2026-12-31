@@ -69,6 +69,13 @@ def carrier_rate(dsd_rate: int) -> int:
     return r // BITS_PER_WORD
 
 
+def dsd_rate_of_carrier(carrier_hz: int) -> int:
+    """The DSD rate that DoP words arriving at a PCM rate of carrier_hz hold: the way back from carrier_rate, for a
+    rate that comes from a device or a receiver. Nothing tells the two kinds apart by size: DSD1024's carrier rates are
+    DSD64's bit rates."""
+    return check_rate(carrier_hz, "the carrier") * BITS_PER_WORD
+
+
 def silence_bits(n: int, channels: int = 2) -> np.ndarray:
     """n bits per channel of the silence pattern (uint8 [n, channels]), starting at the start of a byte."""
     if isinstance(n, bool) or int(n) != n or n < 0:

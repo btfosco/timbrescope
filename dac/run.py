@@ -304,7 +304,7 @@ def record_frames(seconds: float, sent: Any, fs: int) -> int:
         raise ValueError("the capture rate must be above 0")
     rate, _ = _rate_period(sent)
     _, read_s = reading_periods(seconds, sent)
-    kt = _RS.kernel_table(fs, _RS.grid_rate(rate, fs))
+    kt = _RS.kernel_table(fs, _RS.grid_rate(rate, fs, str(sent.spec.fmt)))
     n_read = int(math.ceil(read_s * fs))
     n = n_read + _RS.margin_frames(fs, kt.reach, 0.0, _FIT.OFFSET_SEARCH_PPM, n_read)
     return _within(_chunks(n), fs, read_s, extra=n - n_read)
@@ -510,7 +510,7 @@ def analyse_part(name: str, sent: Any, capture: _M.Capture, *, fit: Optional[_M.
     if use is not None:
         info["fitSource"] = use.source
         info["clock"] = use.to_json()
-        grid = _grid(capture, use, period, rate, span, info)
+        grid = _grid(capture, use, period, rate, span, info, kind=str(spec.fmt))
         if grid is not None:
             part.grid = grid
             try:
@@ -590,8 +590,8 @@ def _session_fit(capture: _M.Capture, sent: Any, fit: _M.ClockFit, info: Dict[st
     return dataclasses.replace(placed, source=fit.source)
 
 
-def _grid(capture: _M.Capture, fit: _M.ClockFit, period: int, rate: int, span, info: Dict[str, Any]) \
-        -> Optional[_M.GridRecord]:
+def _grid(capture: _M.Capture, fit: _M.ClockFit, period: int, rate: int, span, info: Dict[str, Any],
+          kind: str = "pcm") -> Optional[_M.GridRecord]:
     cap, f = capture, fit
     if span is not None:
         k0, k1 = int(span[0]), int(span[1])
@@ -602,11 +602,11 @@ def _grid(capture: _M.Capture, fit: _M.ClockFit, period: int, rate: int, span, i
     lead = float(capture.meta.get("leadS") or 0.0)
     try:
         try:
-            g = _RS.to_grid(cap, f, period, rate, periods=periods, lead_s=lead)
+            g = _RS.to_grid(cap, f, period, rate, periods=periods, lead_s=lead, kind=kind)
         except ValueError:
             if periods is None:
                 raise
-            g = _RS.to_grid(cap, f, period, rate, periods=None, lead_s=lead)
+            g = _RS.to_grid(cap, f, period, rate, periods=None, lead_s=lead, kind=kind)
             info.setdefault("notes", []).append(
                 f"The capture holds fewer than the {periods} periods asked: {g.periods} were read.")
     except ValueError as e:
@@ -1197,10 +1197,18 @@ class Runner:
         return {"steady": steady, "steadyWords": words, "probes": probes, "waitedS": waited, "peakV": peak,
                 "toneSeen": seen}
 
+    def _samples_a_frame(self, sent: Any) -> int:
+        """How many of the signal's samples one frame of the stream carries: 1 for PCM; for DSD as the stream's request
+        says, DoP's 16 where it says nothing."""
+        if not isinstance(sent, _M.DsdStream):
+            return 1
+        from dac.files import dop as _DOP
+        return int(getattr(getattr(self.stream, "req", None), "samples_per_frame", _DOP.BITS_PER_WORD))
+
     def _lead_frames(self, sent: Any) -> int:
-        """A DSD stream's lead in carrier frames (DoP: 16 DSD samples a frame), 0 for PCM."""
+        """A DSD stream's lead in the stream's frames, 0 for PCM."""
         if isinstance(sent, _M.DsdStream):
-            return int(math.ceil(sent.lead / 16.0))
+            return int(math.ceil(sent.lead / float(self._samples_a_frame(sent))))
         return 0
 
     # -- capturing
@@ -1244,7 +1252,7 @@ class Runner:
     def _capture_plain(self, plan: Plan, sent: Any, range_dbv: Optional[int]) -> _M.Capture:
         fs = int(self.qa.sample_rate)
         rate, _ = _rate_period(sent)
-        self._feed_rate = float(rate) / 16.0 if isinstance(sent, _M.DsdStream) else float(rate)
+        self._feed_rate = float(rate) / self._samples_a_frame(sent)
         self._play(plan, sent)
         seq: List[int] = []
         wait = self._settle(plan, sent, range_dbv, seq)
@@ -1277,7 +1285,7 @@ class Runner:
             meta["settle"] = {k: settle[k] for k in ("limitS", "waitedS", "sinceS")}
         if isinstance(sent, _M.DsdStream):
             # a stream played once may run out under a long wait: a record reaching its fade-out is said so
-            end = (len(sent.bits) - int(sent.tail)) / 16.0
+            end = (len(sent.bits) - int(sent.tail)) / float(self._samples_a_frame(sent))
             if meta["status"].get("framesPlayed", 0) > end:
                 meta["pastSignalEnd"] = True
                 meta["pastSignalEndWords"] = ("The record ran past the end of the DSD stream's signal into its "

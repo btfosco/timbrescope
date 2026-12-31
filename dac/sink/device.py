@@ -42,7 +42,7 @@ import numpy as np
 from dac.errors import NotStopped, OpenRefused
 from dac.sink import restore
 from dac.sink.base import (Device, Feed, Feeder, OpenRequest, Readback, Sink, Stream, StreamStatus, conditions,
-                           format_is_integer, format_width, refuse_unless, _rate_words)
+                           for_a_device, format_is_integer, format_width, refuse_unless, _rate_words)
 from dac.sink.hal import DeviceGone, HalError, PhysFormat
 
 APPLIER_REAL = "coreaudio"
@@ -555,6 +555,7 @@ class DeviceSink(Sink):
                           failedWords="; ".join(f"{c}: {w}" for c, w in failed), device=uid)
 
     def open(self, req: OpenRequest) -> "DeviceStream":
+        for_a_device(req)
         dev = self.device(req.device_id)
         uid = dev.id
         key = (self.applier, uid)

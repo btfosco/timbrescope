@@ -41,7 +41,7 @@ from dac.sim.dac import SimulatedDac, lines_of
 from dac.sim.faults import Fault, FaultyFeed
 from dac.sink import restore
 from dac.sink.base import (Device, Feed, OpenRequest, Readback, Sink, Stream, StreamStatus, conditions,
-                           format_is_integer, format_width, refuse_unless, unity_of)
+                           for_a_device, format_is_integer, format_width, refuse_unless, unity_of)
 
 STATE_FILE = restore.STATE_FILES["sim"]           # "sim-devices.json": the one file a "sim" record may name
 APPLIER_KIND = "sim"
@@ -359,6 +359,7 @@ class SimulatedSink(Sink):
 
     # -- opening
     def open(self, req: OpenRequest) -> "SimulatedStream":
+        for_a_device(req)
         dev = self.device(req.device_id)
         dac = self.dac(dev.id)
         if int(req.channels) > int(dev.channels):

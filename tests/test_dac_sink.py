@@ -106,11 +106,9 @@ def test_rate_mismatch_is_refused_by_name():
 
 def test_dop_needs_the_carrier_rate():
     dsd64 = 2822400
-    # DSD64 by DoP rides a 176.4 kHz carrier [DoP 1.1 §2]: the device at 176.4 kHz passes, given the DSD rate or the
-    # carrier rate.
+    # DSD64 by DoP rides a 176.4 kHz carrier [DoP 1.1 §2]: the device at 176.4 kHz passes, given the DSD rate.
     good = _readback(rate=176400)
     assert base.conditions(_device(), _req(rate=dsd64, bits=1, carrier="dop"), good) == []
-    assert base.conditions(_device(), _req(rate=176400, bits=1, carrier="dop"), good) == []
     # At 352.8 kHz (the DSD128 carrier) or at the DSD64 signal's PCM family rate it is refused.
     for wrong in (352800, 192000, 44100):
         failed = base.conditions(_device(), _req(rate=dsd64, bits=1, carrier="dop"), _readback(rate=wrong))
@@ -118,11 +116,10 @@ def test_dop_needs_the_carrier_rate():
         assert "176400 Hz" in failed[0][1] and "DoP carrier" in failed[0][1]
     assert _req(rate=dsd64, bits=1, carrier="dop").device_rate == 176400
     assert _req(rate=5644800, bits=1, carrier="dop").device_rate == 352800
-    # A DoP request names a DSD rate or its carrier rate [design 4.4], never an ordinary PCM rate.
+    # A DoP request names a DSD rate [design 4.4], never its carrier rate (tests/test_dsd_rate_kinds.py) or another one.
     for dsd in (2822400, 3072000, 5644800, 6144000, 11289600, 12288000):
         assert _req(rate=dsd, bits=1, carrier="dop").device_rate == dsd // 16
-        assert _req(rate=dsd // 16, bits=1, carrier="dop").device_rate == dsd // 16
-    for wrong in (44100, 48000, 11025, 96000, 2822401):
+    for wrong in (44100, 48000, 11025, 96000, 176400, 768000, 2822401):
         with pytest.raises(ValueError):
             _req(rate=wrong, bits=1, carrier="dop")
 

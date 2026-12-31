@@ -113,17 +113,17 @@ def test_grid_rate_for_both_families_at_192_and_384_khz():
             g = R.grid_rate(rate, fs)
             assert g % rate == 0 and g >= fs and g - rate < fs
     # a DSD rate maps to its PCM family
-    assert R.grid_rate(2822400, 192000) == 220500
-    assert R.grid_rate(5644800, 192000) == 220500
-    assert R.grid_rate(3072000, 192000) == 192000
-    assert R.grid_rate(12288000, 384000) == 384000
-    assert R.grid_rate(11289600, 384000) == 396900
+    assert R.grid_rate(2822400, 192000, kind="dsd") == 220500
+    assert R.grid_rate(5644800, 192000, kind="dsd") == 220500
+    assert R.grid_rate(3072000, 192000, kind="dsd") == 192000
+    assert R.grid_rate(12288000, 384000, kind="dsd") == 384000
+    assert R.grid_rate(11289600, 384000, kind="dsd") == 396900
     with pytest.raises(ValueError):
         R.grid_rate(0, 192000)
     with pytest.raises(ValueError):
         R.grid_rate(48000, -1)
     with pytest.raises(ValueError):
-        R.grid_rate(3000000, 192000)                  # neither family
+        R.grid_rate(3000000, 192000, kind="dsd")                  # neither family
 
 
 def test_grid_period_whole_or_refused():
@@ -461,7 +461,7 @@ def test_to_grid_with_no_period_and_refusals():
         R.to_grid(_capture(fit, 300, [(1000.0, AMP, 0.0)]), fit, 48, 48000)
     dsd = ClockFit.of(FS, 2822400)
     with pytest.raises(ValueError, match="whole number"):
-        R.to_grid(_capture(dsd, 4000, [(1000.0, AMP, 0.0)]), dsd, 100, 2822400)
+        R.to_grid(_capture(dsd, 4000, [(1000.0, AMP, 0.0)]), dsd, 100, 2822400, kind="dsd")
 
 
 # --- speed [design 8.2 "Speed"] ---------------------------------------------------------------------------------------

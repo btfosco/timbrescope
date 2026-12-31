@@ -1806,6 +1806,12 @@ def _device_id(sink: Any, d: Dict[str, Any]) -> str:
 def _check_format(device: Any, d: Dict[str, Any]) -> None:
     if d.get("format") == "DSD" and not bool(getattr(device, "dop", False)):
         raise Refusal(CODE_FORMAT, FORMAT_NOT_OFFERED_WORDS.format(device=getattr(device, "name", "The device")))
+    if d.get("format") == "DSD":
+        from dac.sink.base import check_dop_rate
+        try:
+            check_dop_rate(int(d["dsdRate"]))
+        except OpenRefused as e:
+            raise _refusal_of(e) from None
 
 
 def _refusal_of(e: Refused) -> Refusal:
@@ -2336,7 +2342,7 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
     early = 0.0                      # frames before the next reading is due that its wait ends
     learnt: Dict[str, float] = {}    # what the wait's records take of the stream (_wait_until)
     run0: Optional[float] = None
-    rate =(int(d["dsdRate"]) / 16.0) if d.get("format") == "DSD" else float(d["rate"])
+    rate = float(_request(d, str(d.get("device") or "")).device_rate)
     block = 2048.0 / float(ctx.qa.sample_rate) * rate      # one record block of the analyzer's, in stream frames
     try:
         # inside the try: whatever the read-back raises, a stream opened here is stopped and closed [design 4.1]
@@ -2653,8 +2659,7 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
     is too weak to time itself (files_weak_pilots, dac.sink.files.weak_tone).
     (the sink, [(entry, sent)])."""
     from dac.sink.base import OpenRequest, signal_feed
-    from dac.sink.files import DEVICE_ID, FileSink, check_room, folder_lock
-    from dac.sink.files import weak_tone
+    from dac.sink.files import DEVICE_ID, BitsFeed, FileSink, check_room, folder_lock, weak_tone
     fmt = files_fmt(d)
     settle = files_settle_s(d)
     weak = files_weak_pilots(d)
@@ -2670,8 +2675,8 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
             for plan in ps:
                 sent = _sent_of(plan, cache_dir)
                 if plan.spec.fmt == "dsd":
-                    from dac.dsd.render import dop_feed
-                    feed, req = dop_feed(sent), OpenRequest(DEVICE_ID, int(plan.spec.rate), 1, carrier="dop")
+                    feed = BitsFeed(sent)
+                    req = OpenRequest(DEVICE_ID, int(plan.spec.rate), 1, carrier=feed.carrier)
                 else:
                     feed, req = signal_feed(sent), OpenRequest(DEVICE_ID, int(plan.spec.rate), int(plan.spec.bits))
                 with sink.open(req) as st:

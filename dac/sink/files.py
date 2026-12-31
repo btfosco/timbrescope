@@ -66,7 +66,7 @@ from dac.files import wav as _WAV
 from dac.files.dop import silence_bits
 from dac.files import manifest as _MF
 from dac.files.manifest import FileEntry, Manifest, file_digest, format_words
-from dac.sink.base import (DSD_RATE_FROM_HZ, Device, Feed, OpenRequest, Readback, Sink, Stream, StreamStatus,
+from dac.sink.base import (Device, Feed, OpenRequest, Readback, Sink, Stream, StreamStatus,
                            to_stream)
 
 FMTS = ("wav", "dsf", "dsdiff")       # what FileSink's fmt chooses: the container of DSD files ("wav": DSF)
@@ -200,7 +200,7 @@ def _sent_for_length(sent: Any, rate: int) -> Any:
     if sent is not None:
         return sent
     from types import SimpleNamespace
-    return SimpleNamespace(spec=SimpleNamespace(rate=int(rate), kind="codes"), rate=int(rate), period=0)
+    return SimpleNamespace(spec=SimpleNamespace(rate=int(rate), kind="codes", fmt="pcm"), rate=int(rate), period=0)
 
 
 def weak_tone(sent: Any, seconds: float, capture_hz: float) -> bool:
@@ -681,8 +681,8 @@ class FileSink(Sink):
                    ranges: str = "two") -> FileEntry:
         stream = getattr(feed, "signal", None)
         if not isinstance(stream, _M.DsdStream):
-            raise ValueError("a DSD test file is written from a DoP feed of a DsdStream (dac.dsd.render.dop_feed)")
-        rate = int(req.rate) if int(req.rate) >= DSD_RATE_FROM_HZ else int(req.rate) * 16
+            raise ValueError("a DSD test file is written from a feed of a DsdStream (BitsFeed, or its DoP feed)")
+        rate = int(req.rate)
         if int(stream.rate) != rate:
             raise ValueError(f"the stream is at {int(stream.rate)} Hz; the stream was opened for {rate} Hz")
         proper = _proper(stream)
@@ -752,6 +752,17 @@ class FileSink(Sink):
             _unlink_if(path, self._made.pop(path.name, None))
 
 
+class BitsFeed:
+    """A Feed of a DsdStream's own bits, for a DSD test file: nothing is packed, and `signal` is the stream."""
+    carrier, bits, channels = "dsd-file", 1, 2
+
+    def __init__(self, stream: _M.DsdStream):
+        self.signal, self.length = stream, int(stream.bits.shape[0])
+
+    def frames(self, start: int, n: int) -> np.ndarray:
+        return self.signal.bits[int(start):int(start) + int(n)]
+
+
 class FileStream(Stream):
     """A stream on the test-file sink: each play() writes one numbered file (header and signal) and updates the
     manifest; it returns when the file is written, with its manifest entry."""
@@ -781,7 +792,7 @@ class FileStream(Stream):
             raise ValueError(f"a {carrier} feed on a stream opened for {self.req.carrier}")
         if ranges not in ("one", "two"):
             raise ValueError(f"ranges {ranges!r}: choose one of one, two")
-        if carrier == "dop":
+        if self.req.kind == "dsd":
             entry = self.sink._write_dsd(feed, self.req, seconds, name, ranges)
         else:
             entry = self.sink._write_pcm(feed, self.req, seconds, name, bool(loop), ranges, bool(pilots),
@@ -873,10 +884,8 @@ def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0
     try:
         for (name, spec, seconds, ranges), timed_by_pilots in zip(parts, pilots):
             if spec.fmt == "dsd":
-                from dac.dsd import render as _R
-                stream = dsd_stream(spec, seconds, ranges, cache_dir=cache_dir)
-                feed = _R.dop_feed(stream)
-                req = OpenRequest(DEVICE_ID, int(spec.rate), 1, carrier="dop")
+                feed = BitsFeed(dsd_stream(spec, seconds, ranges, cache_dir=cache_dir))
+                req = OpenRequest(DEVICE_ID, int(spec.rate), 1, carrier=feed.carrier)
             else:
                 sig = _S.make(spec)
                 feed = signal_feed(sig)

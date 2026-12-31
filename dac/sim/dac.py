@@ -757,7 +757,7 @@ class SimulatedDac:
 
     def _dop_truth(self, lines, rate: int) -> Dict[str, Any]:
         decoded = self.dsd is not None and self.dsd["accepts"]
-        out: Dict[str, Any] = {"carrier_rate": int(rate), "dsd_rate": int(rate) * 16, "decoded": decoded,
+        out: Dict[str, Any] = {"carrier_rate": int(rate), "dsd_rate": _dop.dsd_rate_of_carrier(rate), "decoded": decoded,
                                "lines": [tuple(ln) for ln in lines]}
         if decoded:
             g = _dsd_gain(self.dsd)
@@ -918,11 +918,11 @@ class _DopDecoder:
         if lock[pad:pad + n].any():
             bits, _ = _dop.unpack(words)
             x = 2.0 * bits.astype(float) - 1.0                  # a 1 bit is a rising output [SA-CD Part 2 E.4]
-            x[~np.repeat(marked, 16)] = 0.0                     # no DSD where no DoP: the decoder hears nothing
+            x[~np.repeat(marked, _dop.BITS_PER_WORD)] = 0.0                     # no DSD where no DoP: the decoder hears nothing
             spec = np.fft.rfft(x, axis=0)
-            f = np.arange(spec.shape[0]) * (self.rate * 16.0) / len(x)
+            f = np.arange(spec.shape[0]) * float(_dop.dsd_rate_of_carrier(self.rate)) / len(x)
             spec *= (_dsd_response(dsd, f, self.rate) * _dsd_gain(dsd))[:, None]
-            y = np.fft.irfft(spec, len(x), axis=0)[::16]
+            y = np.fft.irfft(spec, len(x), axis=0)[::_dop.BITS_PER_WORD]
             out = np.where(lock[:, None], y, pcm)
         return out[pad:pad + n] * float(1 << (self.bits - 1))
 

@@ -678,7 +678,7 @@ def _dop_part(stream, *, accepts=True, faults=(), noise_dbv=None, offset_db=0.0)
     left, right = capture(d, 192000, t0, int(0.3 * 192000), analyzer_noise_dbv=noise_dbv)
     cap = Capture(192000, left, right, 0, False, stream.spec, stream.digest)
     # the grid a runner would make for a DSD part: the DAC's clock (here exact), every grid sample
-    grid = R.to_grid(cap, CF.unity(192000, DSD64), 0, DSD64)
+    grid = R.to_grid(cap, CF.unity(192000, DSD64), 0, DSD64, kind="dsd")
     return Part("dsd:t0", stream.spec, stream, cap, grid)
 
 

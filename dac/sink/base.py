@@ -33,15 +33,19 @@ TRANSPORTS_ALLOWED = ("usb", "built-in", "hdmi", "displayport", "thunderbolt", "
 # The physical formats a device may name. A format counts as integer by its kind (its flags), never by its bit
 # count: float32 is 32 bits and still refused [design 4.2, 6.1].
 FORMATS = ("int16", "int24", "int32", "float32")
-# [design 4.4, 4.5]: how the codes travel. "dsd-native" is defined and reserved [design 4.5].
-CARRIERS = ("pcm", "dop")
+# [design 4.4, 4.5]: how the codes travel, and the kind each says a request's rate is: "dop", DSD in PCM frames; "dsd-file",
+# a DSD stream's own bits, written to a test file and taken by no device. "dsd-native" is defined and reserved [design 4.5].
+CARRIERS = ("pcm", "dop", "dsd-file")
 CARRIERS_RESERVED = ("dsd-native",)
+KIND_OF_CARRIER = {"pcm": "pcm", "dop": "dsd", "dsd-file": "dsd"}
 # [design 6.1, 4.4]: DoP needs the 24-bit path whole (the marker in the top byte, sixteen DSD bits under it
 # [DoP 1.1 §2]).
 DOP_WIDTH_BITS = _T.DOP_WORD_BITS
-# A request's rate at or above the lowest DSD rate is a DSD bit rate; anything lower is a PCM (or carrier) rate. The
-# two never meet: PCM stops at 768 kHz and DSD starts at 2.8224 MHz (DSD64 [DoP 1.1 §2]).
-DSD_RATE_FROM_HZ = min(_T.DSD_RATES)
+# The highest PCM rate DoP is sent at: DSD512's, 1.4112 and 1.536 MHz. DSD1024 would need 2.8224 or 3.072 MHz.
+DOP_CARRIER_MAX_HZ = 1536000
+DOP_TOO_FAST_WORDS = ("{name} can't be sent over DoP: DoP would need a PCM rate of {needs}, and this program sends DoP at up "
+                      "to {most}. Choose DSD512 or lower, or choose File playback under Signal source, which writes "
+                      "{name} files.")
 # [design 6.1]: a volume read back within this of unity counts as unity. Not a starting value of [design 15.2]: it only
 # absorbs the rounding of a device's decibel read-out (a single-precision float), far under any gain a path could hide.
 VOLUME_UNITY_TOL_DB = 0.001
@@ -161,11 +165,24 @@ class Device:
                       mute=bool(d.get("mute", False)), dop=bool(d.get("dop", False)), about=d.get("about", ""))
 
 
+def check_dop_rate(dsd_rate: int) -> None:
+    """OpenRefused "not_offered" for a DSD rate whose DoP carrier rate is above DOP_CARRIER_MAX_HZ, with the cause."""
+    dop = importlib.import_module("dac.files.dop")
+    needs = dop.carrier_rate(int(dsd_rate))
+    if needs > DOP_CARRIER_MAX_HZ:
+        base = 44100 if int(dsd_rate) % 44100 == 0 else 48000
+        raise OpenRefused("not_offered", DOP_TOO_FAST_WORDS.format(
+            name=f"DSD{int(dsd_rate) // base}", needs=_text.num(needs / 1e6, "MHz", n=5),
+            most=_text.num(DOP_CARRIER_MAX_HZ / 1e6, "MHz", n=5)))
+
+
 @dataclass(frozen=True)
 class OpenRequest:
-    """What a stream is opened for [design 4.1]. `rate` is the signal's: a PCM rate, or with carrier "dop" the DSD bit
-    rate (its carrier rate, the DSD rate over 16 [DoP 1.1 §2, §3], is accepted too: the two ranges never meet). `bits`
-    is the signal's word length (1 for DSD; DoP always needs 24)."""
+    """What a stream is opened for [design 4.1]. `rate` is always the signal's own, and `carrier` says its kind (`kind`):
+    a PCM rate, or the bit rate of a DSD stream, never the rate of the frames that carry it (`device_rate`, worked out
+    here and nowhere else; a carrier rate that comes from outside goes through dac.files.dop.dsd_rate_of_carrier).
+    `bits` is the signal's word length (1 for DSD; DoP always needs 24). A DSD rate too high for DoP is refused
+    (check_dop_rate)."""
     device_id: str
     rate: int
     bits: int
@@ -183,21 +200,29 @@ class OpenRequest:
             raise ValueError(f"the word length must be 1 to 32 bits, not {self.bits!r}")
         if int(self.channels) != self.channels or int(self.channels) < 1:
             raise ValueError(f"a stream has one channel or more, not {self.channels!r}")
-        # [design 4.4; DoP 1.1 §2, §3]: DoP carries a DSD rate; a request names that rate or its carrier rate (the DSD
-        # rate over 16), nothing else, or a PCM rate such as 44.1 kHz would pass as a "carrier".
-        if self.carrier == "dop" and int(self.rate) not in _T.DSD_RATES and int(self.rate) * 16 not in _T.DSD_RATES:
-            raise ValueError(f"DoP carries a DSD rate ({', '.join(str(r) for r in _T.DSD_RATES)} Hz) or its "
-                             f"carrier rate (that over 16), not {self.rate!r} Hz")
+        # [design 4.4; DoP 1.1 §2, §3]: a DSD request names a DSD rate, nothing else, or a carrier rate would pass as one.
+        if self.kind == "dsd" and int(self.rate) not in _T.DSD_RATES:
+            raise ValueError(f"DSD is asked for by its own DSD rate ({', '.join(str(r) for r in _T.DSD_RATES)} Hz), not "
+                             f"{self.rate!r} Hz")
+        if self.carrier == "dop":
+            check_dop_rate(self.rate)
+
+    @property
+    def kind(self) -> str:
+        """What `rate` is the rate of: "pcm" or "dsd"."""
+        return KIND_OF_CARRIER[self.carrier]
+
+    @property
+    def samples_per_frame(self) -> int:
+        """How many of the signal's samples (a channel) one frame of the stream carries: 16 for DoP [DoP 1.1 §2], else
+        1."""
+        return importlib.import_module("dac.files.dop").BITS_PER_WORD if self.carrier == "dop" else 1
 
     @property
     def device_rate(self) -> int:
         """The rate the device must run at: the signal's own for PCM, the carrier rate for DoP
         [design 4.4; DoP 1.1 §2]."""
-        r = int(self.rate)
-        if self.carrier == "dop" and r >= DSD_RATE_FROM_HZ:
-            dop = importlib.import_module("dac.files.dop")
-            return dop.carrier_rate(r)
-        return r
+        return int(self.rate) // self.samples_per_frame
 
     @property
     def width_needed(self) -> int:
@@ -367,8 +392,7 @@ def conditions(device: Device, req: OpenRequest, rb: Readback) -> List[Tuple[str
     if rate is None or rate != want:
         got = _rate_words(rb.rate)
         if req.carrier == "dop":
-            dsd = int(req.rate) if int(req.rate) >= DSD_RATE_FROM_HZ else want * 16
-            words = (f"The device runs at {got}, not {want} Hz, the DoP carrier rate of {dsd} Hz DSD: "
+            words = (f"The device runs at {got}, not {want} Hz, the DoP carrier rate of {int(req.rate)} Hz DSD: "
                      "the system would convert the rate and the DAC would never see DSD.")
         else:
             words = f"The device runs at {got}, not the signal's {want} Hz: the system would convert the rate."
@@ -438,6 +462,12 @@ def conditions(device: Device, req: OpenRequest, rb: Readback) -> List[Tuple[str
         failed.append(("transport", f"The device's transport is {names}, which is refused: a virtual or wireless "
                                     "device can change the signal it hands on."))
     return failed
+
+
+def for_a_device(req: OpenRequest) -> None:
+    """ValueError for a request no device takes: a test file's bits."""
+    if req.carrier == "dsd-file":
+        raise ValueError("a DSD stream's own bits go to a test file, not to a device")
 
 
 def refuse_unless(device: Device, req: OpenRequest, rb: Readback) -> None:
