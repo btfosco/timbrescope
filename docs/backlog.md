@@ -1838,9 +1838,9 @@ and feedback are queued in issue #6.
         31 December 2026
   - [ ] question 14: the impedance jig's terminators are stated as in its hookup sentence in every place (the input
         panel says "terminators on IN−", or "no terminators" with balanced inputs)
-- [ ] "while a run plays" becomes "while a run is in progress" in the two places that say it, to build with 0.81.0: the
-      hookup sentence of files that the program plays itself, and the note on the computer's default output (the
-      owner found the phrase awkward, 31 December 2026)
+- [ ] "while a run plays" becomes "while a measurement is in progress" wherever the app says it, to build with 0.81.0:
+      the hookup sentence of files that the program plays itself, the note on the computer's default output, and the
+      help (the owner's wording, 31 December 2026). "Run" stays for the button and the saved history
 - [ ] a general rule from the owner (31 December 2026): the same thing is said in the same way everywhere in the app.
       It holds for every build from now on. One pass over what is there already comes with the names pass: wiring first
       (hookup sentences, drawing, panels, help), then settings, readings and units
