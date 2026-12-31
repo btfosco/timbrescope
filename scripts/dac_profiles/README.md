@@ -4,7 +4,7 @@ The DSD modulator profiles (`dac/dsd/profiles.py`) and their checks (`dac/dsd/ch
 take far too long to compute when the program starts or in the test suite. The scripts here compute them again from
 the code, with the same arithmetic, seeds and rounding, so that anyone can see where each figure comes from and remake
 it after a change. Every run is deterministic: on the same code and machine a remake gives the same figures, digit for
-digit. Another kind of machine can differ in the last digits, far below what the tables show.
+digit. On another kind of machine, the last digits can differ, far below the precision of the tables.
 
 | Script | Remakes | Takes (one process) | Prints |
 |---|---|---|---|
@@ -33,11 +33,11 @@ python scripts/dac_profiles/profile_checks.py --summary profile-checks high-leve
 Profiles are named `NAME@RATE` (`quiet` or `high-level`, and a DSD rate in hertz: 2822400, 3072000, 5644800, 6144000,
 11289600, 12288000); with none named, a script does all twelve, one after another, on one core.
 
-Send the long ones (`measure_levels.py`, `profile_checks.py`) to the batch queue, one job a profile, on any machine it
-has. The queue decides how many run at once, so nobody has to count free cores. State what one profile needs, one core
-and its memory: run one profile first and size the rest from what the queue measured. Give each job a time limit well above
-the times in the table, such as 8 hours. A job on another machine works on a copy of the folder, so bring each profile's
-JSON file back into one folder before `--summary` or `--check`.
+The long scripts (`measure_levels.py`, `profile_checks.py`) take one core per profile. To save time, run the profiles
+as separate jobs with one core each, for example through a job queue, instead of all twelve one after another. To find
+the memory that a job needs, run one profile first. Give each job a time limit well above the times in the table, such
+as 8 hours. If a job runs on another machine, bring each profile's JSON file back into one folder before `--summary`
+or `--check`.
 
 Unless `TIMBRESCOPE_NATIVE_DIR` is set,
 the compiled loop and the probe are built in a temporary folder that is removed afterwards, so nothing is left behind.

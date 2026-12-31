@@ -10,8 +10,8 @@ for each state after it for the others, to 4 figures.
     python scripts/dac_profiles/swings.py [NAME@RATE ...]          print each profile's swing and clip
     python scripts/dac_profiles/swings.py --check [NAME@RATE ...]  compare them with dac/dsd/profiles.py
 
-Each profile is 200 s of DSD through the probe: about 5 s at DSD64, 10 s at DSD128 and 20 s at DSD256, two to three
-minutes for all twelve in one process (this folder's README).
+Each profile runs 200 s of DSD through the probe. This takes about 5 s at DSD64, 10 s at DSD128 and 20 s at DSD256,
+and two to three minutes for all twelve in one process. See the README in this folder.
 """
 from __future__ import annotations
 

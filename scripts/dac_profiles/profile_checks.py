@@ -10,8 +10,8 @@ A finding is the outcome's own detail, except for check 3, whose finding first n
 (-20 dB SA-CD and under) that stood over the floor, the largest of them and the tones they were seen on, then gives
 the detail.
 
-Long: about 1.5 minutes a profile at DSD64, 4 at DSD128 and 13 to 15 at DSD256, about 75 minutes for all twelve one
-after another. Send one job a profile to the batch queue, each with one core (this folder's README).
+Run time: about 1.5 minutes per profile at DSD64, 4 at DSD128 and 13 to 15 at DSD256, about 75 minutes for all twelve
+one after another. Run one job per profile, with one core each. See the README in this folder.
 """
 from __future__ import annotations
 
