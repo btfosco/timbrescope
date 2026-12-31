@@ -711,7 +711,8 @@ def s1_reference(inp: MeasInput) -> Result:
         res.readings.append(Reading("sacdDbv", "Output at 0 dB SA-CD (1 kHz), in dBV", _db20(v), "dBV", channel=ch,
                                     notes=(how,)))
         read_on = _sacd_part(inp, ch)
-        fs_v, fs_how, fs_measured, *_ = _pcm_fs_v(inp, ch, read_on)
+        # (an earlier run's stream has no capture whose input range that level could be put on: held against it as saved)
+        fs_v, fs_how, fs_measured, *_ = _pcm_fs_v(inp, ch, read_on if isinstance(read_on, _M.Part) else None)
         if fs_v is None or not fs_v > 0:
             res.readings.append(_M.dash("dsdOffsetDb", lab_off, "dB", fs_how, channel=ch))
             _peak_marked(res.readings, start, [read_on])

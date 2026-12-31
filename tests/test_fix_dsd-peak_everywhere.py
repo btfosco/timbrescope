@@ -186,6 +186,22 @@ def test_an_output_saved_with_a_stream_over_the_limit_says_so_in_a_later_run(cle
         assert not any(_by_key(_run("dsd.s5_ultrasonic", later, (), record=rec)).values())
 
 
+@pytest.mark.parametrize("scale", [{"gainDbVfsByChannel": {"L": 6.0, "R": 6.0}, "gainBasisRange": 12},
+                                   {"l2VByChannel": {"L": 2.0, "R": 2.0}, "l2BasisRange": {"L": 12, "R": 12, "": 12}}])
+def test_a_saved_output_stands_in_for_a_tone_that_cannot_be_read(clean, scale):
+    # this run's own 1 kHz tone cannot be read, and PCM full scale is a level the DAC check saved: S1 gives the saved
+    # output against it, marked with the earlier run's stream (it once asked that stream for its capture)
+    kept = json.loads(json.dumps(_run("dsd.s1_reference", {n: clean[n] for n in ("dsd:t0", "pcm:t0")}, ("dsd:t0",)).record))
+    dead = {"dsd:t0": dataclasses.replace(clean["dsd:t0"], grid=None)}
+    given = {"l2_v": 2.0, "l1_dbfs": 0.0} if "l2VByChannel" in scale else {}
+    res = _run("dsd.s1_reference", dead, (), record={**kept, **scale}, **given)
+    got = _by_key(res)
+    assert got["sacdV"] == got["dsdOffsetDb"] == ["dsd:t0 of an earlier run"], [(r.key, r.reason) for r in res.readings]
+    v = {r.key: r.value for r in res.readings if r.channel == "L"}
+    assert v["sacdV"] == pytest.approx(kept["sacdVByChannel"]["L"])
+    assert v["dsdOffsetDb"] == pytest.approx(D._db20(v["sacdV"] / (2.0 if given else 10.0 ** (6.0 / 20.0))), abs=1e-6)
+
+
 def test_the_run_keeps_what_the_output_was_read_with_and_drops_it_with_the_output():
     from app import dacanalyse as DA
     from dac.model import Result, dash
