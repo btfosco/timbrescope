@@ -1581,7 +1581,7 @@ def to_json(result: Dict[str, Any]) -> Dict[str, Any]:
 
 # --- The profiles' own record (a full run's words, remade by the scripts in scripts/dac_profiles/) -------------------
 
-PROFILE_CHECKS_DATE = "24 November 2026"
+PROFILE_CHECKS_DATE = "24 November 2026; above DSD256, 31 December 2026"
 PROFILE_CHECKS_HOW = ("The full forms (run_all(profile, quick=False)) on every profile, one process each, on the "
                       "compiled loop and the reference: first on 23 November, after the DSD128 and DSD256 quiet "
                       "loops were given a quarter step of dither and measured again, and again on 24 November, "
@@ -1602,7 +1602,15 @@ PROFILE_CHECKS_HOW = ("The full forms (run_all(profile, quick=False)) on every p
                       "floor and over their levels at higher levels, and the in-band noise at −60 dB SA-CD is "
                       "not shaped as the loop's (the cross-check's fit); both go with a quarter step of dither "
                       "[1-bit N], which these filters do not bear at the levels 5.5 asks of them. Check 1 cannot tell "
-                      "on the quiet DSD64 loops: at DC 0.7, above their highest level, they go unstable and repeat.")
+                      "on the quiet DSD64 loops: at DC 0.7, above their highest level, they go unstable and repeat. "
+                      "The eight profiles above DSD256 were checked the same way on 31 December, checks 3 and 5 with "
+                      "a deeper decimator (CHECK3_REJECT_DB), because what the other one folds into the band is over "
+                      "these loops' noise at their zeros. Check 2 cannot tell on any of the eight: with a "
+                      "quarter step of dither the idle tone's line is under the noise of the run at every DC. "
+                      "Check 5 fails on the high-level DSD1024 loop of the 44.1 kHz family, by one lag a little over "
+                      "the limit in one of its three records. That limit was worked out for one false alarm in 1000 "
+                      "records, and white noise goes over it in about 7 of 1000 (CHECK5_NOISE_OVER). The word stands "
+                      "as the check gave it, and its finding gives the counts. The other checks confirm all eight.")
 PROFILE_CHECKS: Dict[Tuple[str, int], Dict[str, str]] = {
     ('quiet', 2822400): {'1': 'cannot tell', '2': 'confirmed', '3': 'failed', '4': 'confirmed',
         '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'failed'},
@@ -1628,9 +1636,34 @@ PROFILE_CHECKS: Dict[Tuple[str, int], Dict[str, str]] = {
         '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
     ('high-level', 12288000): {'1': 'confirmed', '2': 'confirmed', '3': 'confirmed', '4': 'confirmed',
         '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('quiet', 22579200): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('quiet', 24576000): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('quiet', 45158400): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('quiet', 49152000): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('high-level', 22579200): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('high-level', 24576000): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('high-level', 45158400): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'failed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
+    ('high-level', 49152000): {'1': 'confirmed', '2': 'cannot tell', '3': 'confirmed', '4': 'confirmed',
+        '5': 'confirmed', '6': 'confirmed', '7': 'confirmed', '8': 'confirmed', 'cross': 'confirmed'},
 }
 
-# Every word but confirmed in PROFILE_CHECKS, with what the full run saw.
+# What was measured beside the full run about a finding, 31 December 2026: said after the check's own words in
+# PROFILE_FINDINGS. The other ditherings are other seeds at the same level and length, on the Linux machine.
+PROFILE_FINDINGS_MORE: Dict[Tuple[Tuple[str, int], str], str] = {
+    (("high-level", 45158400), "5"):
+        "With 1000 other ditherings at 0 dB SA-CD, 2 records went over the limit, each at another lag (1364 and 1479); "
+        "with 1000 each, 5 did on the high-level loop at 49152000 Hz and 6 on the one at 11289600 Hz. White noise goes "
+        "over it in 282 of 40,000 records (7 in 1000).",
+}
+
+# Every word but confirmed in PROFILE_CHECKS, with what the full run saw, and what PROFILE_FINDINGS_MORE adds to it.
 PROFILE_FINDINGS: Dict[Tuple[Tuple[str, int], str], str] = {
     (('quiet', 2822400), '1'):
         "No repetition of 512 bits or less on the DC inputs within the profile's highest level; above it "
@@ -1679,4 +1712,42 @@ PROFILE_FINDINGS: Dict[Tuple[Tuple[str, int], str], str] = {
         "pure differencing shaper's (a reference: a loop with its zeros spread over the band can pass it): "
         "confirmed (closest 61.6 dB under it); the stream's mean equal to the DC asked: confirmed "
         '(largest error 0.000000354 of full modulation over 2822400 samples).',
+    (('quiet', 22579200), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −35.8 dB SA-CD; DC "
+        '0.5: under −36.7 dB SA-CD; DC −0.125: under −35.4 dB SA-CD; DC 0.0009766: under −35.4 dB SA-CD), so '
+        'no line of it was placed; no line lies away from a prediction.',
+    (('quiet', 24576000), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −35.8 dB SA-CD; DC "
+        '0.5: under −36.8 dB SA-CD; DC −0.125: under −35.5 dB SA-CD; DC 0.0009766: under −35.5 dB SA-CD), so '
+        'no line of it was placed; no line lies away from a prediction.',
+    (('quiet', 45158400), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −39 dB SA-CD; DC 0.5:"
+        ' under −40 dB SA-CD; DC −0.125: under −38.7 dB SA-CD; DC 0.0009766: under −38.7 dB SA-CD), so no '
+        'line of it was placed; no line lies away from a prediction.',
+    (('quiet', 49152000), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −39 dB SA-CD; DC 0.5:"
+        ' under −40.1 dB SA-CD; DC −0.125: under −38.8 dB SA-CD; DC 0.0009766: under −38.8 dB SA-CD), so no '
+        'line of it was placed; no line lies away from a prediction.',
+    (('high-level', 22579200), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −35.8 dB SA-CD; DC "
+        '0.5: under −36.8 dB SA-CD; DC −0.125: under −35.6 dB SA-CD; DC 0.0009766: under −35.6 dB SA-CD), so '
+        'no line of it was placed; no line lies away from a prediction.',
+    (('high-level', 24576000), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −35.9 dB SA-CD; DC "
+        '0.5: under −36.9 dB SA-CD; DC −0.125: under −35.7 dB SA-CD; DC 0.0009766: under −35.7 dB SA-CD), so '
+        'no line of it was placed; no line lies away from a prediction.',
+    (('high-level', 45158400), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −39 dB SA-CD; DC 0.5:"
+        ' under −40 dB SA-CD; DC −0.125: under −38.7 dB SA-CD; DC 0.0009766: under −38.8 dB SA-CD), so no '
+        'line of it was placed; no line lies away from a prediction.',
+    (('high-level', 45158400), '5'):
+        "The error with 0 dB SA-CD: peak-to-peak over RMS 18.7 dB against noise's 18.5 dB, largest "
+        'autocorrelation 0.0216 at lag 1423 (limit 0.0212). With 1000 other ditherings at 0 dB SA-CD, 2 '
+        'records went over the limit, each at another lag (1364 and 1479); with 1000 each, 5 did on the '
+        'high-level loop at 49152000 Hz and 6 on the one at 11289600 Hz. White noise goes over it in 282 of '
+        '40,000 records (7 in 1000).',
+    (('high-level', 49152000), '2'):
+        "The idle tone's line near half the rate was not seen at any DC (DC 0.25: under −39.1 dB SA-CD; DC "
+        '0.5: under −40.1 dB SA-CD; DC −0.125: under −38.8 dB SA-CD; DC 0.0009766: under −38.8 dB SA-CD), so '
+        'no line of it was placed; no line lies away from a prediction.',
 }

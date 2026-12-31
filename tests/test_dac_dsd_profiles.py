@@ -117,7 +117,7 @@ def test_every_rate_has_both_profiles_measured():
         assert math.isfinite(p.highest_db_sacd) and p.highest_db_sacd <= P.FORMAT_HIGHEST_DB + 1e-12
         assert math.isfinite(p.snr_db) and p.snr_db > 80.0
         assert 0.0 < p.max_state < math.inf
-        assert p.measured and "24 November 2026" in p.measured
+        assert p.measured and f"Measured {'31 December' if rate > 12288000 else '24 November'} 2026" in p.measured
         assert p.about and "dB SA-CD" in p.about
         assert p.early == (p.order + 1) // 2
         assert p.dither.pp > 0
@@ -137,7 +137,8 @@ def test_every_rate_has_both_profiles_measured():
     assert 119.0 <= P.profile("quiet", DSD64).snr_db <= 127.0
     # the higher rates take what they offer on purpose, and say so
     for name in P.NAMES:
-        for lo, hi in ((DSD64, 5644800), (5644800, 11289600), (DSD64_48, 6144000), (6144000, 12288000)):
+        for lo, hi in ((DSD64, 5644800), (5644800, 11289600), (11289600, 22579200), (22579200, 45158400),
+                       (DSD64_48, 6144000), (6144000, 12288000), (12288000, 24576000), (24576000, 49152000)):
             a, b = P.profile(name, lo), P.profile(name, hi)
             assert b.hinf < a.hinf and b.snr_db > a.snr_db
             assert "gentler filter" in b.about and "lower noise" in b.about

@@ -11,7 +11,8 @@ cross-checks (run_all(profile, quick=False)) on every DSD modulator profile, and
 
 A finding is the outcome's own detail, except for check 3, whose finding first names the harmonics of a low tone
 (-20 dB SA-CD and under) that stood over the floor, the largest of them and the tones they were seen on, then gives
-the detail.
+the detail. Where more was measured about a finding than the check itself reads (PROFILE_FINDINGS_MORE in checks.py), its
+sentences follow the detail.
 
 Run time: about 0.8 minutes per profile at DSD64 and DSD128, one at DSD256 and a little over two at DSD1024 (on the Linux
 machine, 31 December 2026). Run one job per profile, with one core each. See the README in this folder.
@@ -45,8 +46,8 @@ def run(name: str, rate: int, only: Sequence[str] = None, measured: Dict[str, An
     return d
 
 
-def finding(outcome: Dict[str, Any]) -> str:
-    """What PROFILE_FINDINGS says for one outcome (as JSON) whose word is not "confirmed"."""
+def finding(outcome: Dict[str, Any], key: Tuple[str, int] = None) -> str:
+    """What PROFILE_FINDINGS says for one outcome (as JSON) of the profile `key` whose word is not "confirmed"."""
     text = outcome["detail"]
     if outcome["key"] == "3":
         hs = [h for h in outcome["figures"]["harmonicsSeen"] if h["levelDbSacd"] <= LOW_TONE_DB]
@@ -58,7 +59,8 @@ def finding(outcome: Dict[str, Any]) -> str:
             text = (f"Harmonics {', '.join(str(h) for h in orders)} of a low tone stand over the floor "
                     f"(up to {big:.0f} dB SA-CD, tones from {lo:.0f} to {hi:.0f} dB SA-CD) and are larger "
                     f"there than at higher levels: {outcome['detail']}")
-    return X.minus(text)
+    more = C.PROFILE_FINDINGS_MORE.get((key, outcome["key"]))
+    return X.minus(text if more is None else f"{text} {more}")
 
 
 def tables(results: Dict[Tuple[str, int], Dict[str, Any]]) -> Tuple[Dict, Dict]:
@@ -68,7 +70,7 @@ def tables(results: Dict[Tuple[str, int], Dict[str, Any]]) -> Tuple[Dict, Dict]:
     for key, d in results.items():
         for o in d["outcomes"]:
             if o["word"] != "confirmed":
-                found[(key, o["key"])] = finding(o)
+                found[(key, o["key"])] = finding(o, key)
     return words, found
 
 

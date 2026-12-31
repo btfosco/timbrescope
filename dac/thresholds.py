@@ -98,7 +98,7 @@ DSD_SILENCE_BYTE = 0x69                         # [DSDIFF 1.5 §1.2, "Silence Pa
 DOP_MARKERS = (0x05, 0xFA)                      # [DoP 1.1 §2]: the marker bytes, alternating from one sample to the next
 DOP_LOCK_MARKERS = 32                           # [DoP 1.1 §4]: consecutive markers on all channels before a receiver switches to DSD
 DOP_WORD_BITS = 24                              # [DoP 1.1 §2]: a word is an 8-bit marker over 16 DSD bits, so it needs a 24-bit stream
-DSD_RATES = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)   # [design 4.4, 12.2]: multiples of 2.8224 and 3.072 MHz, DSD64 to DSD256 in both families; [DoP 1.1 §3] carries the higher rates by raising the PCM rate
+DSD_RATES = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000, 22579200, 24576000, 45158400, 49152000)   # [design 4.4, 12.2]: multiples of 2.8224 and 3.072 MHz, DSD64 to DSD1024 in both families; [DoP 1.1 §3] carries the higher rates by raising the PCM rate, here as far as DSD512 (dac.sink.base.DOP_CARRIER_MAX_HZ)
 
 # --- Readings ----------------------------------------------------------------------------------------------------------------
 ACQUISITION_S_DEFAULT = 1.4                            # [design 8.4]: a reading's length, seconds (the 1.4 s record)

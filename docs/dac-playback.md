@@ -23,8 +23,10 @@ and on every page that can measure a DAC.
   the meantime stays as you set it. What cannot be restored is shown in a banner.
 - **Loudspeakers**: an output that the Mac reports as its own loudspeakers is refused. A display, a receiver or a
   headphone output is offered, with one more hookup check, because it plays the test signals at full level.
-- **DSD**: the Audio device route and automatic file playback play PCM only. For DSD, choose manual file playback and
-  use a player that passes DoP through untouched.
+- **DSD**: the Audio device route and automatic file playback play PCM only. Timbrescope can't
+  know that a DAC decodes DoP, so it sends no DSD to a real device at any rate. For DSD, choose manual file playback
+  and use a player that sends the DSD to the DAC untouched, as DoP or as native DSD. Test files are written from DSD64
+  to DSD1024. A long signal at DSD1024 takes minutes and several GB of memory to make.
 - **Path checks**: through an audio device, each run checks rate, word length, level and continuity. A run from test
   files is checked for rate and word length only, because no check can detect a player's volume or equaliser.
 

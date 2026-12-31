@@ -243,7 +243,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch, no_finder):
         assert e.value.code == "not_recording"
         # -- the DAC: a digital source (12.6) -----------------------------------------------------------------------------------
         devs = c.audio_devices()
-        assert [d["id"] for d in devs["devices"]] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd"] and devs["demo"]
+        assert [d["id"] for d in devs["devices"]] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd", "sim-dsd512"] and devs["demo"]
         sig = c.dac_signal({"kind": "sine", "rate": 48000, "bits": 24, "level": -1.0})
         assert abs(sig["figures"]["db"]["rmsDbfs"] + 1.0) < 0.001 and sig["asSent"]["thdnDb"] < -130 and sig["digest"]
         assert c.characterisation()["figures"] is None                               # nothing kept yet for this unit

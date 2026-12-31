@@ -52,9 +52,9 @@ def _refused(sink, req):
 # ---------------------------------------------------------------------------------------------------------------------
 # The demo's devices
 
-def test_demo_dacs_are_three_generic_usb_devices_on_clocks_of_their_own():
+def test_demo_dacs_are_four_generic_usb_devices_on_clocks_of_their_own():
     names = [d.name for d, _ in presets.DEMO_DACS]
-    assert names == ["Sharp-filter DAC", "Slow-filter DAC with volume control", "DSD-capable DAC"]
+    assert names == ["Sharp-filter DAC", "Slow-filter DAC with volume control", "DSD-capable DAC", "DSD512-capable DAC"]
     dacs = {d.id: make_dac() for d, make_dac in presets.DEMO_DACS}
     devs = {d.id: d for d, _ in presets.DEMO_DACS}
     assert all(d.transport == "usb" and d.transport_allowed for d in devs.values())
@@ -66,9 +66,12 @@ def test_demo_dacs_are_three_generic_usb_devices_on_clocks_of_their_own():
     assert dsd.dsd == {"accepts": True, "level_db": -6.0, "filter_hz": 50000.0}
     assert 176400 in devs[DSD].rates and 352800 in devs[DSD].rates             # DoP carriers of DSD64 and DSD128 ...
     assert max(devs[DSD].rates) == 384000 and 705600 not in devs[DSD].rates    # ... and not DSD256's: out of reach
-    assert all(max(d.rates) in (192000, 384000) for d in devs.values())        # rates stop at ordinary values
+    more = dacs["sim-dsd512"]
+    assert more.filter == "minimum" and more.full_scale_v == 2.5 and devs["sim-dsd512"].dop and more.dsd == dsd.dsd
+    assert {705600, 768000, 1411200, 1536000} <= set(devs["sim-dsd512"].rates)  # DoP carriers to DSD512, no further
+    assert {i: max(d.rates) for i, d in devs.items()} == {SHARP: 384000, SLOW: 192000, DSD: 384000, "sim-dsd512": 1536000}
     offsets = [d.ppm for d in dacs.values()]
-    assert len(set(offsets)) == 3 and all(1.0 <= abs(p) <= 100.0 for p in offsets)   # modest, and each its own
+    assert len(set(offsets)) == 4 and all(1.0 <= abs(p) <= 100.0 for p in offsets)   # modest, and each its own
     assert all(d.drift_ppm_per_s and d.noise_v > 0 for d in dacs.values())
 
 

@@ -753,7 +753,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `rate` | PCM sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
 | `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |
 | `inputBits` | DUT input word length (0: not entered) | 0 … 32 | `0` | bits | run | format == "PCM" |
-| `dsdRate` | DSD rate | 2822400, 3072000, 5644800, 6144000, 11289600, 12288000 | `2822400` | Hz | run | format == "DSD" |
+| `dsdRate` | DSD rate | 2822400, 3072000, 5644800, 6144000, 11289600, 12288000, 22579200, 24576000, 45158400, 49152000 | `2822400` | Hz | run | format == "DSD" |
 | `transport` | DSD transport | "DoP" | `"DoP"` |  | run | format == "DSD" |
 | `dsdFile` | DSD file format | "DSF", "DSDIFF" | `"DSF"` |  | run | format == "DSD" |
 | `dither` | Dither | "Triangular", "Off" | `"Triangular"` |  | run | format == "PCM" |

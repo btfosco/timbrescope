@@ -18,12 +18,17 @@ def put_back(monkeypatch):
     from app import dacanalyse as DA
     from dac import capture as C
     from dac import pathcheck as PC
+    from dac import thresholds as T
     from dac.clock import blocks as BK
     from dac.meas import aes17 as A
     from dac.meas import aes17more as MM
     from dac.meas import checks as K
     from dac.meas import lowlevel as LL
     from dac.clock.fit import OFFSET_LABEL
+
+    # the rates that the folder of test files lists as its device, now with DSD512 and DSD1024 (tests/test_dac_model.py):
+    # only that list in a PCM run's record
+    monkeypatch.setattr(T, "DSD_RATES", tuple(r for r in T.DSD_RATES if r <= 12288000))
 
     # a loopback figure between two distances read off the line between them, now the larger of the two
     # (tests/test_dacfix_ae_analyzers_own.py)

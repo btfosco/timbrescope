@@ -74,20 +74,22 @@ def test_no_saved_check_counts_that_did_not_count_before(ctl, says_route):
     assert sum(then.values()) == len(every)
 
 
-def test_a_check_of_0_78_0_on_file_playback_counts_and_compares_as_today(ctl):
-    digital(ctl, source="Test files", format="DSD", dsdRate=5644800)
-    s, res = saved_run(ctl.settings, "DSD128 (5.6448 MHz) over DoP", "Test files", ctl._dac_device_id(ctl.settings))
+@pytest.mark.parametrize("rate,name", ((2822400, "DSD64 (2.8224 MHz)"), (5644800, "DSD128 (5.6448 MHz)"),
+                                       (11289600, "DSD256 (11.2896 MHz)")))
+def test_a_check_of_0_78_0_on_file_playback_counts_and_compares_as_today(ctl, rate, name):
+    digital(ctl, source="Test files", format="DSD", dsdRate=rate)
+    s, res = saved_run(ctl.settings, name + " over DoP", "Test files", ctl._dac_device_id(ctl.settings))
     rid = ctl.session.add_run("dac", s, E.Raw("dac", 192000, {}), copy.deepcopy(res), None)["id"]
     with ctl.lock:
         assert ctl._dac_last()[0] == rid and ctl._dac_not_checked("thd", ctl.settings) is None
     rec = ctl.session.run_record(rid)["results"]
-    assert rec["dac"]["format"] == rec["dac"]["record"]["format"] == "DSD128 (5.6448 MHz)"
+    assert rec["dac"]["format"] == rec["dac"]["record"]["format"] == name
     assert rec["dac"]["record"]["transport"] == "The player's choice" and "DoP" not in json.dumps(rec)
     text, detail = rec["checks"][0]["text"], rec["dac"]["paths"][0]["detail"]
     assert text == "Dop not shown: " + detail == "Dop not shown: DSD decoding: L: decoded, THD+N −93.8 dB."   # (one check still)
     assert DF.said(text) == SH.check_names(text) == "DSD decoding not shown: L: decoded, THD+N −93.8 dB."
     on_disk = (ctl.session.path / "runs" / f"{rid}.json").read_text(encoding="utf-8")
-    assert "DSD128 (5.6448 MHz) over DoP" in on_disk              # what was saved stays
+    assert name + " over DoP" in on_disk              # what was saved stays
     made_now = DF.today(copy.deepcopy(res))
     assert RA.as_read(made_now) == RA.as_read(rec)                # no word reads as a figure that moved
 

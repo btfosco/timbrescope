@@ -1,7 +1,5 @@
 """The demo's second DSD-capable DAC, which takes DoP to a carrier of 1536 kHz (DSD512), and the devices of the computer's
-audio layer, which are offered nothing more for it. The rates above DSD256 are in the program's list, and their loops
-among the profiles, in these tests alone."""
-import dataclasses
+audio layer, which are offered nothing more for it."""
 import json
 
 import numpy as np
@@ -10,7 +8,6 @@ import pytest
 from conftest import need_native, run_native_dir
 
 from dac import thresholds as T
-from dac.dsd import profiles as P
 from dac.errors import NotBuilt, OpenRefused
 from dac.files import dop
 from dac.sim import presets
@@ -20,23 +17,10 @@ from dac.sink import hal as HAL
 from dac.sink import restore
 from dac.sink.base import OpenRequest
 
-TODAY = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
+TO_DSD256 = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
 DSD512 = (22579200, 24576000)
 DSD1024 = (45158400, 49152000)
 ID = "sim-dsd512"
-
-
-@pytest.fixture
-def more_rates(monkeypatch):
-    monkeypatch.setattr(T, "DSD_RATES", TODAY + DSD512 + DSD1024)
-    for key in P.DESIGNS_TO_MEASURE:
-        monkeypatch.setitem(P.PROFILES, key, dataclasses.replace(P.to_measure(*key), highest_db_sacd=3.1, snr_db=130.0,
-                                                                 max_state=1e15))
-
-
-@pytest.fixture
-def both(monkeypatch):
-    monkeypatch.setattr(presets, "DEMO_DACS", presets.DEMO_DACS + (presets.DSD512_DAC,))
 
 
 @pytest.fixture
@@ -49,20 +33,19 @@ def native(monkeypatch):
     NA.reset()
 
 
-def test_the_second_dac_joins_the_demo_with_the_rates_it_is_for():
+def test_the_second_dac_is_in_the_demo_with_the_rates_it_is_for():
     ids = [d.id for d, _ in presets.DEMO_DACS]
-    assert ids[:3] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd"]
-    assert (ID in ids) == (DSD512[0] in T.DSD_RATES)
-    (dev1, make1), (dev2, make2) = presets.DEMO_DACS[2], presets.DSD512_DAC
+    assert ids == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd", ID] and T.DSD_RATES == TO_DSD256 + DSD512 + DSD1024
+    (dev1, make1), (dev2, make2) = presets.DEMO_DACS[2:]
     assert max(dev1.rates) == 384000 and max(dev2.rates) == 1536000 == dop.carrier_rate(DSD512[1])
     a, b = make1(), make2()
     assert (a.name, b.name) == (dev1.name, dev2.name) and dev2.dop and b.dsd["accepts"]
     assert a.ppm != b.ppm and a.full_scale_v != b.full_scale_v and dev1.id != dev2.id and a.name != b.name
 
 
-def test_it_opens_every_dop_rate_to_dsd512_and_dsd1024_is_refused(tmp_path, more_rates, both):
+def test_it_opens_every_dop_rate_to_dsd512_and_dsd1024_is_refused(tmp_path):
     sink = presets.demo_sink(tmp_path, guard=False)
-    for rate in TODAY + DSD512:
+    for rate in TO_DSD256 + DSD512:
         with sink.open(OpenRequest(ID, rate, 1, carrier="dop")) as st:
             assert st.readback().rate == rate // 16
         if rate > 6144000:                                       # the first DAC shows a DSD rate out of its reach
@@ -74,8 +57,7 @@ def test_it_opens_every_dop_rate_to_dsd512_and_dsd1024_is_refused(tmp_path, more
         assert "DSD1024" in str(e.value.words) and "DoP" in str(e.value.words)
 
 
-def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(native, more_rates, both, tmp_path,
-                                                                            monkeypatch):
+def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(native, tmp_path, monkeypatch):
     """The run's PCM full-scale tone (pcm:t0) plays on the DoP stream at the carrier rate, 1411.2 kHz here: the
     simulated DAC takes it as PCM at that rate, and 0 dB SA-CD reads its -6 dB against it. (Of the run's parts only
     these two, and one of the two DSD512 rates: a run at DSD512 takes minutes.)"""
@@ -115,7 +97,7 @@ def test_a_run_at_dsd512_reads_the_dac_and_its_pcm_tone_on_the_same_carrier(nati
 
 # --- the computer's own devices --------------------------------------------------------------------------------------
 
-def test_a_real_device_is_offered_and_played_nothing_more(tmp_path, more_rates, both):
+def test_a_real_device_is_offered_and_played_nothing_more(tmp_path):
     """The fake audio layer lists its devices as the computer's are listed. One that says it takes every rate, singly or
     as a range, is offered DSD at no rate, and neither a run nor the sink itself opens it for DSD, whatever rates it
     lists: a DAC may well name 1411.2 kHz."""
@@ -135,7 +117,7 @@ def test_a_real_device_is_offered_and_played_nothing_more(tmp_path, more_rates, 
     assert not set(devs) & {d.id for d, _ in presets.DEMO_DACS}
     for uid in uids:
         found = layer.state(uid)
-        for rate in TODAY + DSD512 + DSD1024:
+        for rate in TO_DSD256 + DSD512 + DSD1024:
             with pytest.raises(DS.Refusal) as e:                 # a run is refused before the sink is asked
                 DS._check_format(devs[uid], {"format": "DSD", "dsdRate": rate})
             assert e.value.code == "dac_format_not_offered"

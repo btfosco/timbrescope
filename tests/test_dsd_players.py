@@ -1,7 +1,5 @@
 """Who plays a DSD test file, and how: a player on a real device plays none, whatever its name or its manifest says; the
-simulated DAC takes one by DoP up to DSD512, and above that its bits as they are, with the same output. The rates above
-DSD256 are in the program's list in these tests alone."""
-import dataclasses
+simulated DAC takes one by DoP up to DSD512, and above that its bits as they are, with the same output."""
 import gc
 import json
 import weakref
@@ -12,8 +10,6 @@ import pytest
 from conftest import need_native, run_native_dir
 from dac import model as M
 from dac import run as RUN
-from dac import thresholds as T
-from dac.dsd import profiles as P
 from dac.dsd import render
 from dac.errors import OpenRefused, Refused
 from dac.files import dop
@@ -135,19 +131,11 @@ def test_a_manifest_whose_container_is_not_its_files_name_is_no_set_of_this_prog
 
 # --- the simulation: DoP to DSD512, a file's own bits above ------------------------------------------------------------
 
-TODAY = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
+TO_DSD256 = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
 DSD512 = (22579200, 24576000)
 DSD1024 = (45158400, 49152000)
 SAME_TO = 1e-6                    # of full scale
 FS_CAPTURE = 192000
-
-
-@pytest.fixture
-def more_rates(monkeypatch):
-    monkeypatch.setattr(T, "DSD_RATES", TODAY + DSD512 + DSD1024)
-    for key in P.DESIGNS_TO_MEASURE:
-        monkeypatch.setitem(P.PROFILES, key, dataclasses.replace(P.to_measure(*key), highest_db_sacd=3.1, snr_db=130.0,
-                                                                 max_state=1e15))
 
 
 @pytest.fixture
@@ -168,7 +156,7 @@ def _stream(rate, n=4096):
 
 
 @pytest.mark.parametrize("rate", DSD1024)
-def test_dsd1024_is_never_dop_words(more_rates, tmp_path, rate):
+def test_dsd1024_is_never_dop_words(tmp_path, rate):
     st = _stream(rate)
     for make in (render.dop_feed, base.signal_feed):
         with pytest.raises(OpenRefused, match="DSD1024 can't be sent over DoP"):
@@ -185,7 +173,7 @@ def test_dsd1024_is_never_dop_words(more_rates, tmp_path, rate):
 
 
 def test_dop_is_made_and_taken_at_the_carrier_rates_of_the_programs_dsd_rates_alone(tmp_path):
-    for rate in (1411200, 2822400 * 3, DSD512[0]):           # (DSD512 is not in the program's list yet)
+    for rate in (1411200, 2822400 * 3, 2 * DSD1024[0]):
         with pytest.raises(ValueError, match="DSD rate"):
             render.dop_feed(_stream(rate))
         write_dsf(tmp_path / "a.dsf", _bits(), rate)
@@ -241,8 +229,8 @@ def _volts(play):
     return np.stack(dac.render(FS_CAPTURE, 0.0, int(0.05 * FS_CAPTURE)), axis=1), dac
 
 
-@pytest.mark.parametrize("rate", TODAY + DSD512)
-def test_a_files_own_bits_give_the_output_its_dop_words_give(native, more_rates, tmp_path, rate):
+@pytest.mark.parametrize("rate", TO_DSD256 + DSD512)
+def test_a_files_own_bits_give_the_output_its_dop_words_give(native, tmp_path, rate):
     """From the moment the DoP receiver has locked (32 frames, and as far as the output's filter reaches) to the end."""
     path = tmp_path / ("a.dsf" if rate % 44100 == 0 else "a.dff")
     _tone_file(path, rate)
@@ -260,7 +248,7 @@ def test_a_files_own_bits_give_the_output_its_dop_words_give(native, more_rates,
 
 
 @pytest.mark.parametrize("rate, name", ((DSD1024[0], "a.dsf"), (DSD1024[1], "a.dff")))
-def test_the_demo_plays_a_dsd1024_file_a_stretch_at_a_time(native, more_rates, tmp_path, monkeypatch, rate, name):
+def test_the_demo_plays_a_dsd1024_file_a_stretch_at_a_time(native, tmp_path, monkeypatch, rate, name):
     bits = _tone_file(tmp_path / name, rate)
     asked = []
     real = dop.FileBits.read
@@ -279,7 +267,7 @@ def test_the_demo_plays_a_dsd1024_file_a_stretch_at_a_time(native, more_rates, t
     assert np.array_equal(get(n + 3, 10), dop.silence_bits(32)[(n + 3) % 8:][:10])
 
 
-def test_a_dac_that_takes_no_dsd_is_silent_on_a_files_bits_and_two_plays_are_remembered(more_rates, tmp_path):
+def test_a_dac_that_takes_no_dsd_is_silent_on_a_files_bits_and_two_plays_are_remembered(tmp_path):
     write_dsf(tmp_path / "a.dsf", _bits(1 << 16), DSD1024[0])
     dac = presets.DEMO_DACS[0][1]()
     dac.noise_v = 0.0

@@ -88,7 +88,7 @@ def test_the_dac_is_checked_over_http_and_released_back_as_it_was_found(app, mon
     c, ctl, srv, tmp = app
     short_check(monkeypatch)
     devs = c.audio_devices()
-    assert [d["id"] for d in devs["devices"]] == [SHARP, SLOW, DSD] and devs["demo"] is True
+    assert [d["id"] for d in devs["devices"]] == [SHARP, SLOW, DSD, "sim-dsd512"] and devs["demo"] is True
     assert devs["source"] == "Analyzer outputs" and "words" not in devs
     slow = next(d for d in devs["devices"] if d["id"] == SLOW)
     assert slow["volume"] is True and slow["dop"] is False and 192000 in slow["rates"]
@@ -397,7 +397,7 @@ def test_the_command_line_has_each_dac_command(app, monkeypatch, capsys, tmp_pat
         return code, json.loads(capsys.readouterr().out)
 
     code, out = run("audio-devices")
-    assert code == 0 and [d["id"] for d in out["devices"]] == [SHARP, SLOW, DSD]
+    assert code == 0 and [d["id"] for d in out["devices"]] == [SHARP, SLOW, DSD, "sim-dsd512"]
     code, out = run("dac")
     assert code == 0 and out["source"] == "Analyzer outputs"
     code, out = run("dac-signal", "kind=sine", "rate=48000", "bits=24", "level=-1")

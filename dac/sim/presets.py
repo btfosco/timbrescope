@@ -1,11 +1,11 @@
-"""The demo's simulated DACs [design 12.9, 13.1]: three generic devices, each a Device as a sink lists it and a
+"""The demo's simulated DACs [design 12.9, 13.1]: four generic devices, each a Device as a sink lists it and a
 maker of its SimulatedDac, and `demo_sink` putting them behind a SimulatedSink.
 
 They stand for kinds of DAC, not for any product [design 0, rule 1]: a sharp linear-phase filter with no volume control;
-a slow filter with a volume control of its own (and a mute); one that accepts DSD by DoP, at the -6 dB DSD level many
-DACs use [design 5.4, 9.2], with a minimum-phase filter. Each is on USB, with a modest clock offset of its own, a little
-drift and wander, and a little noise, so the analysis always has two clocks to bring together [design 8]. Every figure
-here is the program's own choice for a demo, not taken from any device."""
+a slow filter with a volume control of its own (and a mute); two that accept DSD by DoP, one to DSD128 and one to DSD512,
+at the -6 dB DSD level many DACs use [design 5.4, 9.2], with a minimum-phase filter. Each is on USB, with a modest clock
+offset of its own, a little drift and wander, and a little noise, so the analysis always has two clocks to bring
+together [design 8]. Every figure here is the program's own choice for a demo, not taken from any device."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -16,9 +16,9 @@ from dac.sink.base import Device
 from dac.sink.simulated import SimulatedSink
 
 # Rates each kind offers, stopping at ordinary values (DoP carriers as [design 4.4] lists them): PCM to 384 kHz on the
-# sharp-filter DAC; to 192 kHz on the slow one; and to 384 kHz on the DSD-capable one, which over DoP reaches DSD64 and
-# DSD128 (carriers 176.4 and 352.8 kHz, 192 and 384 kHz in the 48 kHz family) and not DSD256, so that the demo also
-# shows a DSD rate out of the device's reach.
+# sharp-filter DAC; to 192 kHz on the slow one; and to 384 kHz on the first DSD-capable one, which over DoP reaches
+# DSD64 and DSD128 (carriers 176.4 and 352.8 kHz, 192 and 384 kHz in the 48 kHz family) and not DSD256, so that the demo
+# also shows a DSD rate out of the device's reach.
 _RATES_384 = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000)
 _RATES_192 = (44100, 48000, 88200, 96000, 176400, 192000)
 _RATES_DOP = _RATES_384
@@ -26,8 +26,8 @@ _RATES_DOP = _RATES_384
 # 1536 kHz. (The device layer's own list of standard rates stops at 768 kHz and stays so: a simulated device states its
 # rates itself, and nothing more is offered on a real one.)
 _RATES_DOP_1536 = _RATES_384 + (705600, 768000, 1411200, 1536000)
-# Full scale in volts: 2 V RMS on two of them, 3 V RMS on the DSD-capable one, so that a figure that took the full scale
-# for granted instead of reading it would show
+# Full scale in volts: 2 V RMS on two of them, 3 V RMS on the first DSD-capable one and 2.5 V RMS on the second, so that
+# a figure that took the full scale for granted instead of reading it would show
 _FS_V_DSD = 3.0
 
 
@@ -54,8 +54,7 @@ def _dsd512() -> SimulatedDac:
                         dsd={"accepts": True, "level_db": -6.0})
 
 
-# The second DSD-capable DAC, not yet in DEMO_DACS: it joins them when the program's DSD rates reach DSD512
-# (dac.thresholds.DSD_RATES).
+# The second DSD-capable DAC, by a name of its own beside its place in DEMO_DACS
 DSD512_DAC: Tuple[Device, Callable[[], SimulatedDac]] = (
     Device(id="sim-dsd512", name="DSD512-capable DAC", transport="usb", channels=2, rates=_RATES_DOP_1536,
            formats=("int24", "int32"), volume=False, mute=False, dop=True,
@@ -76,6 +75,7 @@ DEMO_DACS: Tuple[Tuple[Device, Callable[[], SimulatedDac]], ...] = (
             formats=("int24", "int32"), volume=False, mute=False, dop=True,
             about="Simulated: accepts DSD by DoP to DSD128 (DSD at −6 dB), a minimum-phase filter, 3 V RMS at "
                   "full scale, PCM to 384 kHz."), _dsd),
+    DSD512_DAC,
 )
 
 

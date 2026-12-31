@@ -12830,6 +12830,62 @@
    "value": 12288000
   },
   {
+   "name": "22579200",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.dsdRate"
+   ],
+   "value": 22579200
+  },
+  {
+   "name": "24576000",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.dsdRate"
+   ],
+   "value": 24576000
+  },
+  {
+   "name": "45158400",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.dsdRate"
+   ],
+   "value": 45158400
+  },
+  {
+   "name": "49152000",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.dsdRate"
+   ],
+   "value": 49152000
+  },
+  {
    "name": "DoP",
    "kind": "choice",
    "status": "not yet decided",
@@ -17051,6 +17107,21 @@
     "dac.device"
    ],
    "value": "sim-dsd",
+   "shownInPlace": true
+  },
+  {
+   "name": "DSD512-capable DAC",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.device"
+   ],
+   "value": "sim-dsd512",
    "shownInPlace": true
   },
   {

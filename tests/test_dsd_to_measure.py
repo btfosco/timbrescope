@@ -1,5 +1,6 @@
-"""The loops above DSD256 whose tables are still to be made (dac.dsd.profiles.DESIGNS_TO_MEASURE): the scripts can run
-them, and nothing is made for a person from one [design 5.5]."""
+"""A loop whose tables are still to be made (dac.dsd.profiles.DESIGNS_TO_MEASURE): the scripts can run it, and nothing is
+made for a person from it [design 5.5]. No loop waits today, so the tests put the two of DSD512 back among the waiting,
+as they stood before they were measured."""
 import dataclasses
 import importlib
 import json
@@ -20,8 +21,18 @@ from dac.dsd import render as R
 
 FOLDER = Path(__file__).resolve().parents[1] / "scripts" / "dac_profiles"
 MODULES = ("profile_probe", "exact_loops", "design_loops", "swings", "measure_levels", "profile_checks")
-WAITING = sorted(P.DESIGNS_TO_MEASURE)
-NEEDS_ONE = pytest.mark.skipif(not WAITING, reason="every designed loop is measured")
+WAITING = [("high-level", 22579200), ("quiet", 22579200)]
+ABOVE = sorted(key for key in P.DESIGNS if key[1] > 12288000)
+
+
+@pytest.fixture
+def waiting(monkeypatch):
+    """The loops of WAITING as a new design stands: designed, with clip levels, not measured, its rate not offered."""
+    for key in WAITING:
+        monkeypatch.setitem(P.DESIGNS_TO_MEASURE, key, P.DESIGNS[key])
+        for table in (P.DESIGNS, P.MEASURED, P.PROFILES):
+            monkeypatch.delitem(table, key)
+    monkeypatch.setattr(T, "DSD_RATES", tuple(r for r in T.DSD_RATES if r != WAITING[0][1]))
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +58,8 @@ def scripts(tmp_path_factory):
 
 def test_a_loop_waits_or_is_a_profile_never_both():
     assert not set(P.DESIGNS_TO_MEASURE) & (set(P.DESIGNS) | set(P.MEASURED) | set(P.PROFILES))
-    for name, rate in WAITING:
+    assert set(P.DESIGNS) == set(P.MEASURED) == set(P.PROFILES) == {(n, r) for n in P.NAMES for r in T.DSD_RATES}
+    for name, rate in P.DESIGNS_TO_MEASURE:
         assert name in P.NAMES and rate not in T.DSD_RATES
 
 
@@ -75,9 +87,8 @@ def test_a_design_without_all_of_its_tables_is_never_a_profile(monkeypatch, key)
                 P._build()
 
 
-@NEEDS_ONE
 @pytest.mark.parametrize("key", WAITING)
-def test_no_stream_is_made_from_a_loop_that_waits(monkeypatch, key):
+def test_no_stream_is_made_from_a_loop_that_waits(monkeypatch, waiting, key):
     name, rate = key
     monkeypatch.setattr(R, "_plan", lambda *a: pytest.fail("a signal was planned for a loop that is refused"))
     with pytest.raises(ValueError, match="not measured yet"):
@@ -92,21 +103,18 @@ def test_no_stream_is_made_from_a_loop_that_waits(monkeypatch, key):
     assert "not measured yet" in p.about
 
 
-@NEEDS_ONE
-@pytest.mark.parametrize("key", WAITING)
-def test_a_waiting_loop_is_the_design_scripts_own_and_stable(scripts, key):
+@pytest.mark.parametrize("key", ABOVE)
+def test_a_loop_above_dsd256_is_the_design_scripts_own_and_stable(scripts, key):
     got = scripts["design_loops"].design(*key)
-    d = P.DESIGNS_TO_MEASURE[key]
+    d = P.DESIGNS[key]
     assert scripts["design_loops"].differences(key, got) == []
     assert tuple(got["c"]) == d.c and tuple(got["g"]) == d.g      # exact arithmetic: the same on every machine
     assert NT.accept_loop(P.to_measure(*key).loop)[0]
     assert d.clip_from_db == P.FORMAT_HIGHEST_DB
-    if d.swing:
-        assert scripts["swings"].clip_levels(d.swing) == d.clip
+    assert scripts["swings"].clip_levels(d.swing) == d.clip
 
 
-@NEEDS_ONE
-def test_the_scripts_run_a_waiting_loop_and_leave_no_trace(scripts, monkeypatch, tmp_path, capsys):
+def test_the_scripts_run_a_waiting_loop_and_leave_no_trace(scripts, monkeypatch, waiting, tmp_path, capsys):
     probe, sw, ml, pc = (scripts[n] for n in ("profile_probe", "swings", "measure_levels", "profile_checks"))
     name, rate = WAITING[0]
     arg = f"{name}@{rate}"

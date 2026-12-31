@@ -55,5 +55,5 @@ def test_stored_check1_finding_names_each_stretch_and_the_highest_level_now_held
         text = C.PROFILE_FINDINGS[(key, "1")]
         assert f"(peak {X.num(P.profile(*key).highest_amp, n=3)} of full modulation)" in text, key
     # the record says when it was remade and that check 1 was among what changed
-    assert C.PROFILE_CHECKS_DATE == "24 November 2026"
+    assert C.PROFILE_CHECKS_DATE == "24 November 2026; above DSD256, 31 December 2026"
     assert "again on 24 November" in C.PROFILE_CHECKS_HOW and "check 1's findings" in C.PROFILE_CHECKS_HOW

@@ -400,7 +400,7 @@ def test_sink_for_opens_the_named_demo_device(tmp_path):
     finally:
         stream.close()
     assert fake.source is None
-    assert [d.id for d, _ in DEMO_DACS] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd"]
+    assert [d.id for d, _ in DEMO_DACS] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd", "sim-dsd512"]
 
 
 # ---- the test-file route [design 4.3] -------------------------------------------------------------------------------------

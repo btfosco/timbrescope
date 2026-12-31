@@ -226,7 +226,9 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # the name is decided: not yet decided by the owner)
 # (the notice of a newer release: 'setting' raised by exactly one more, "Check at startup"; its card's name, "New releases", is
 # within the count that stands; neither decided by the owner)
-UNDECIDED_MOST = {'button': 3, 'check': 44, 'choice': 376, 'column': 13, 'graph': 7, 'menu': 1, 'name': 5, 'page': 9, 'panel': 21, 'result': 301, 'setting': 68, 'state': 3, 'view': 44}
+# (and 'choice' by exactly five: the DSD rates 22579200, 24576000, 45158400 and 49152000 beside the six there were, and the
+# simulated "DSD512-capable DAC" beside the other three; not yet decided by the owner, as those are not)
+UNDECIDED_MOST = {'button': 3, 'check': 44, 'choice': 381, 'column': 13, 'graph': 7, 'menu': 1, 'name': 5, 'page': 9, 'panel': 21, 'result': 301, 'setting': 68, 'state': 3, 'view': 44}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():

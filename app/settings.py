@@ -949,16 +949,16 @@ def dac_converts(s: dict) -> bool:
     return isinstance(s, dict) and converting(s.get("dac"))
 
 
-# DSD rates by name: DSD64, 128 and 256 of the 44.1 kHz family (64 times 44.1 kHz is the 2.8224 MHz of [DoP 1.1 §2]);
+# DSD rates by name: DSD64, 128, 256, 512 and 1024 of the 44.1 kHz family (64 times 44.1 kHz is the 2.8224 MHz of [DoP 1.1 §2]);
 # "-48k" names the 48 kHz family (3.072 MHz and up) [design 4.4]. The names are common usage, not any standard's.
-_DSD_NAMES = {f"dsd{m}{fam}": r for m, base in ((64, 1), (128, 2), (256, 4))
+_DSD_NAMES = {f"dsd{m}{fam}": r for m, base in ((64, 1), (128, 2), (256, 4), (512, 8), (1024, 16))
               for fam, r in (("", 2822400 * base), ("-48k", 3072000 * base))}
 _PCM_ENTRY = re.compile(r"(\d+(?:\.\d+)?)(k|khz|hz)?/(\d+)(?:-?bits?)?")
 
 
 def dac_formats(text: str) -> List[dict]:
     """The formats a recipe repeats over, typed as a list (commas or semicolons between them): a rate and word length
-    ("44.1k/16", "48k/24", "96000/24") or a DSD rate ("DSD64", "DSD128", "DSD256"; "DSD64-48k" for the 48 kHz family,
+    ("44.1k/16", "48k/24", "96000/24") or a DSD rate ("DSD64" to "DSD1024"; "DSD64-48k" for the 48 kHz family,
     or the rate itself, "DSD 3.072 MHz"). Each becomes {"fmt": "pcm", "rate", "bits"} or {"fmt": "dsd", "dsdRate"}, in
     the order typed, a repeat left out. Empty text is an empty list (the one format of the dac group). Raises ValueError
     naming the first entry that isn't one. A recipe's repeat over formats is [design 12.5]; the entry syntax is the
@@ -976,7 +976,7 @@ def dac_formats(text: str) -> List[dict]:
             if rate is None and m:
                 rate = int(round(float(m.group(1)) * 1e6))
             if rate not in _DT.DSD_RATES:
-                raise ValueError(f"{entry!r} isn't a DSD rate: DSD64, DSD128 or DSD256 (DSD64-48k and so on for the 48 kHz family)")
+                raise ValueError(f"{entry!r} isn't a DSD rate: DSD64, DSD128, DSD256, DSD512 or DSD1024 (DSD64-48k and so on for the 48 kHz family)")
             got = {"fmt": "dsd", "dsdRate": int(rate)}
         else:
             m = _PCM_ENTRY.fullmatch(tok)

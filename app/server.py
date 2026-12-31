@@ -86,7 +86,7 @@ def show_in_finder(path: str) -> None:
 # the longest FFT the program offers (FFT_ALL).
 WINDOW_N_LEAST = 64
 WINDOW_N_MOST = 1048576
-WINDOW_RATE_MOST = 50e6        # Hz: the fastest stream a spectrum may be of (DSD256's 1-bit rate is 11.3 MHz [design 4.4])
+WINDOW_RATE_MOST = 50e6        # Hz: the fastest stream a spectrum may be of (DSD1024's 1-bit rate is 49.152 MHz at most [design 4.4])
 # GET /runs/{id}/audio.wav ?serial=: the only spellings that put the unit's serial number in the export (any case)
 # [design F10 step 1, 5]
 SERIAL_YES = ("1", "true")

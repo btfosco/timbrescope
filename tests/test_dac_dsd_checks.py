@@ -15,6 +15,7 @@ patterns need in fourth- and fifth-order loops [Norsworthy & Rich 1993, §X]; th
 [design 5.5]."""
 import dataclasses
 import json
+import re
 import math
 from fractions import Fraction
 
@@ -160,7 +161,9 @@ def test_check7_runs_ten_seconds_at_every_rate(monkeypatch):
     # the long run is as long as the profiles' highest levels were measured over, at DSD256 too
     for key, p in P.PROFILES.items():
         n = C.long_run_samples(p.rate)
-        assert n == round(P.RUN_S * p.rate) and n <= C.LONG_RUN_MAX_SAMPLES, key
+        assert n == round(P.RUN_S * p.rate), key
+        assert (n <= C.LONG_RUN_MAX_SAMPLES) == (p.rate <= 12288000), key     # above DSD256 it goes in pieces
+    assert C._PC.PIECE_SAMPLES <= C.LONG_RUN_MAX_SAMPLES                      # ... none of them longer than is held
     assert C.CHECK7_SECONDS == P.RUN_S
     # and check 7 itself, called as a profile's record calls it, hands the modulator that many samples at every rate
     # (the spy stops the run once it has seen the input's length; a DC keeps the input cheap to make)
@@ -170,7 +173,14 @@ def test_check7_runs_ten_seconds_at_every_rate(monkeypatch):
     lengths = []
 
     def spy(x, loop, d):
+        assert x.size <= C.LONG_RUN_MAX_SAMPLES
         lengths.append(int(x.size))
+        raise Seen
+
+    def spy_pieces(source, n, loop, d, *, keep_bits, piece):
+        assert n > C.LONG_RUN_MAX_SAMPLES >= piece and not keep_bits
+        assert source(n - 5, n).size == 5                       # (the input's last samples can be asked for)
+        lengths.append(int(n))
         raise Seen
 
     def length(key, quick=False):
@@ -180,10 +190,11 @@ def test_check7_runs_ten_seconds_at_every_rate(monkeypatch):
             return lengths[-1]
         raise AssertionError("check 7 never reached the modulator")
     monkeypatch.setattr(C, "modulate", spy)
+    monkeypatch.setattr(C._PC, "modulate", spy_pieces)
     rates = {}
     for key, p in P.PROFILES.items():
         rates.setdefault(p.rate, key)
-    assert len(rates) >= 6
+    assert len(rates) == 10
     for rate, key in sorted(rates.items()):
         assert length(key) == round(P.RUN_S * rate), (key, lengths[-1])
     assert length(rates[2822400], True) == C.QUICK["samples7"]
@@ -430,13 +441,34 @@ def test_profile_checks_list_every_profile_and_every_check():
                 assert (key, k) in C.PROFILE_FINDINGS, (key, k, w)   # every word but confirmed is explained
     for (key, k), why in C.PROFILE_FINDINGS.items():
         assert C.PROFILE_CHECKS[key][k] != "confirmed" and why
-    # [design T28]: a profile passes the eight checks with its dither as set. Every profile with a quarter step of
-    # dither or more [Norsworthy & Rich 1993, §X] does; the DSD64 loops under it are the open item
-    # (PROFILE_CHECKS_HOW), named here so that a change
-    # of their dither or filter has to bring this test, and the record, with it
-    for key, words in C.PROFILE_CHECKS.items():
-        if P.PROFILES[key].dither.pp >= 0.25:
-            assert all(w == "confirmed" for w in words.values()), (key, words)
-    open_item = {key for key, words in C.PROFILE_CHECKS.items() if any(w != "confirmed" for w in words.values())}
-    assert open_item == {("quiet", 2822400), ("quiet", 3072000), ("high-level", 2822400)}
-    assert all(P.PROFILES[key].dither.pp < 0.25 for key in open_item)
+    # [design T28]: a profile passes the eight checks with its dither as set. The open items (PROFILE_CHECKS_HOW), each
+    # by its profile, its check and its word, so that a change of a dither, a filter or a check has to bring this test,
+    # and the record, with it. Up to DSD256 every profile with a quarter step of dither or more [Norsworthy & Rich 1993,
+    # §X] passes them all, and the open ones are three DSD64 loops under it; above DSD256 check 2 sees the idle tone
+    # nowhere, and check 5 has one record over its limit
+    above = [(n, r) for r in (22579200, 24576000, 45158400, 49152000) for n in P.NAMES]
+    want = {("quiet", 2822400): {"1": "cannot tell", "3": "failed", "cross": "failed"},
+            ("quiet", 3072000): {"1": "cannot tell", "3": "failed", "cross": "failed"},
+            ("high-level", 2822400): {"3": "failed", "cross": "failed"}, **{key: {"2": "cannot tell"} for key in above}}
+    want[("high-level", 45158400)] = {"2": "cannot tell", "5": "failed"}
+    assert {key: {k: w for k, w in words.items() if w != "confirmed"} for key, words in C.PROFILE_CHECKS.items()
+            if any(w != "confirmed" for w in words.values())} == want
+    assert all(P.PROFILES[key].dither.pp < 0.25 for key in want if key not in above)
+    assert all(P.PROFILES[key].dither.pp == 0.25 for key in above)
+
+
+def test_the_help_topic_says_what_is_open_as_the_record_has_it():
+    """The topic of the DSD profiles' own checks names the open items: its figures are the record's."""
+    from dac import names as NM
+    text = " ".join(NM.check_topics()["check_dsdprofile"]["paras"])
+    assert "No run repeats these checks" in text
+    found = C.PROFILE_FINDINGS
+    low, high = found[(("quiet", 2822400), "3")], found[(("high-level", 2822400), "3")]
+    assert "up to −130 dB SA-CD" in low and "up to −110 dB SA-CD" in high
+    assert "up to −130 dB SA-CD with Low noise and −110 dB SA-CD with High level" in text
+    five = found[(("high-level", 45158400), "5")]
+    said = re.search(r"autocorrelation of the error is (\S+), and the limit is (\d\.\d+)\.", text).groups()
+    got = re.search(r"largest autocorrelation (\S+) at lag \d+ \(limit (\d\.\d+)\)", five).groups()
+    assert said == got
+    assert five.endswith(C.PROFILE_FINDINGS_MORE[(("high-level", 45158400), "5")]) and "about 7 of 1000 records" in text
+    assert round(1000 * C.CHECK5_NOISE_OVER) == 7

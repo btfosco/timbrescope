@@ -29,7 +29,8 @@ The corner is the same in hertz at every rate (55 kHz quiet, 60 kHz high-level).
 sample, so the same loop run at twice the rate keeps its stability limit and only moves its noise up in hertz, which
 wastes the rate [design 5.5 "Designed for its DSD rate"]; keeping the corner in hertz takes the higher rate on
 purpose, as BOTH a gentler filter (its out-of-band gain, `hinf`, falls from about 1.3 at DSD64 to about 1.07 at
-DSD256) and lower noise (each profile's `about` gives both figures). That plain loops at DSD128 and DSD256 can meet
+DSD256 and 1.02 at DSD1024) and lower noise (each profile's `about` gives both figures). That plain loops at DSD128
+and DSD256 can meet
 what one at DSD64 can't is also Heeb and others' finding (AES paper 9489, 2016, §2.4, Table 1, p.3). Noise is not
 pushed lower still: much below -150 dB SA-CD the program's own figures cannot read it (a 0 dB SA-CD tone's power is
 subtracted in double precision).
@@ -49,8 +50,8 @@ magnitude and its clipper holds it under 1.3 times its swing, so the watch is no
 clippers are, within a few hundred samples of the last integrator's first clip when the loop does not recover.
 
 Dither [design 5.5 "Dither"]: rectangular at the quantiser, peak-to-peak in steps: 0.25 (the quarter step under which
-idle patterns came back in fourth- and fifth-order loops [Norsworthy & Rich 1993, §X]) for every loop at DSD128 and
-DSD256, whose gentler filters bear it at +3.10 dB SA-CD; at DSD64, 0.1 step for the seventh-order loops (between the
+idle patterns came back in fourth- and fifth-order loops [Norsworthy & Rich 1993, §X]) for every loop from DSD128
+up, whose gentler filters bear it at +3.10 dB SA-CD; at DSD64, 0.1 step for the seventh-order loops (between the
 0.0013 that broke the published seventh-order design's limit cycle [Lipshitz & Vanderkooy 2001, p.5] and the 0.17 it
 bears [Lipshitz & Vanderkooy 2001, pp.6-7]) and 0.15 step for the fifth-order loops: the program's own choices. The
 DSD64 loops' dither is under the quarter step, and the profiles' own checks (dac.dsd.checks, check 3) find low-level
@@ -59,18 +60,18 @@ harmonics there that it removes; with these filters a quarter step does not hold
 stable range [Reiss 2008, p.62], so each highest level was measured with it on; the DSD128 and DSD256 quiet loops were
 measured again with their quarter step on 23 November 2026 (their clip levels from swings taken with it, as below).
 
-The measured figures (MEASURED below) were found by the scripts in scripts/dac_profiles/, 24 November 2026, with the
-clippers as set, on a copy of the compiled loop's update (bit for bit the reference) that stops a run at its first early
-clip: a 1 kHz sine (on the PCM family's grid) as render() gives it to the modulator (faded in from silence, divided by
-the loop's signal transfer and its level corrected from the stream; not a bare sine), at each level from the start
-(0 dB SA-CD quiet, +2 dB SA-CD high-level) up in steps of LEVEL_STEP_DB, RUNS seeds of RUN_S seconds each, a level
-failing when any run was void; the highest level is the lowest failing level less MARGIN_DB, rounded down to 0.05 dB,
-and never above +3.10 dB SA-CD; then confirmed at that level on CONFIRM_RUNS more seeds and the search's own, none void
-(were one void, that level would be the lowest failing level, and the highest level would be taken again MARGIN_DB
-under it and confirmed again). This search is the program's own method: no source gives a stability test for loops
-above second order [Reiss 2008, p.61], so every limit is found by simulation [design 5.5]. The margin is 0.4 dB: at
-0.5 dB the high-level DSD64 loop of the 44.1 kHz family, which first failed at +3.5 dB SA-CD, would stop at +3.0, under
-the +3.10 that [design 5.5] asks of it.
+The measured figures (MEASURED below) were found by the scripts in scripts/dac_profiles/, 24 November 2026 (above DSD256
+31 December 2026), with the clippers as set, on a copy of the compiled loop's update (bit for bit the reference) that
+stops a run at its first early clip: a 1 kHz sine (on the PCM family's grid) as render() gives it to the modulator
+(faded in from silence, divided by the loop's signal transfer and its level corrected from the stream; not a bare
+sine), at each level from the start (0 dB SA-CD quiet, +2 dB SA-CD high-level) up in steps of LEVEL_STEP_DB, RUNS
+seeds of RUN_S seconds each, a level failing when any run was void; the highest level is the lowest failing level less
+MARGIN_DB, rounded down to 0.05 dB, and never above +3.10 dB SA-CD; then confirmed at that level on CONFIRM_RUNS more
+seeds and the search's own, none void (were one void, that level would be the lowest failing level, and the highest
+level would be taken again MARGIN_DB under it and confirmed again). This search is the program's own method: no source
+gives a stability test for loops above second order [Reiss 2008, p.61], so every limit is found by simulation [design
+5.5]. The margin is 0.4 dB: at 0.5 dB the high-level DSD64 loop of the 44.1 kHz family, which first failed at +3.5 dB
+SA-CD, would stop at +3.0, under the +3.10 that [design 5.5] asks of it.
 max_state is the largest filter state seen there (the watch's base), overloads_per_s the quantiser overloads per second
 there, later_clips_per_s the clips on the later states per second there, overloads_1s the overloads of the one-second
 stream render() makes of that sine (seed 1, both channels) and snr_db the in-band signal to noise of a 0 dB SA-CD 1 kHz
@@ -237,51 +238,8 @@ DESIGNS: Dict[Tuple[str, int], _Design] = {
         clip=(56.49, 567.9, 17490.0, 655800.0, 13990000.0),
         corner_hz=60000.0, zeros_hz=(10769.4, 18123.6), hinf=1.051, pp=0.25,
         swing=(5.649, 63.1, 2186, 9.369e+04, 1.076e+07), clip_from_db=3.1),
-}
-
-# Measured by the scripts in scripts/dac_profiles/ (see the module's docstring), 24 November 2026. first_fail_db None:
-# no level failed up to
-# SEARCH_TOP_DB (+3.6 dB SA-CD), so the highest level is the format's own +3.10.
-MEASURED: Dict[Tuple[str, int], Dict[str, Any]] = {
-    ("quiet", 2822400): {"highest_db_sacd": 2.0, "snr_db": 122.6, "max_state": 2122150.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 2.4},
-    ("quiet", 3072000): {"highest_db_sacd": 2.5, "snr_db": 123.5, "max_state": 3235610.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 2.9},
-    ("quiet", 5644800): {"highest_db_sacd": 3.1, "snr_db": 125.5, "max_state": 179432000.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 3.6},
-    ("quiet", 6144000): {"highest_db_sacd": 3.1, "snr_db": 126.1, "max_state": 282407000.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("quiet", 11289600): {"highest_db_sacd": 3.1, "snr_db": 129.8, "max_state": 13308200000.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("quiet", 12288000): {"highest_db_sacd": 3.1, "snr_db": 130.3, "max_state": 23551100000.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("high-level", 2822400): {"highest_db_sacd": 3.1, "snr_db": 97.4, "max_state": 19923.5,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 3.5},
-    ("high-level", 3072000): {"highest_db_sacd": 3.1, "snr_db": 98.2, "max_state": 23789.7,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("high-level", 5644800): {"highest_db_sacd": 3.1, "snr_db": 100.3, "max_state": 333252.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("high-level", 6144000): {"highest_db_sacd": 3.1, "snr_db": 100.8, "max_state": 480969.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("high-level", 11289600): {"highest_db_sacd": 3.1, "snr_db": 104.2, "max_state": 7370320.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-    ("high-level", 12288000): {"highest_db_sacd": 3.1, "snr_db": 104.6, "max_state": 11084300.0,
-        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
-}
-
-
-# Only for a profile not yet in MEASURED (while scripts/dac_profiles/ measures it): no level is allowed and the watch
-# is off.
-_UNMEASURED = {"highest_db_sacd": float("-inf"), "snr_db": float("nan"), "max_state": float("inf"),
-               "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None}
-
-
-# Loops above DSD256 whose tables are being made: designed (scripts/dac_profiles/design_loops.py), tried over ten-second
-# runs, not yet measured. They are not profiles: PROFILES does not hold them and profile() refuses them, so no stream is
-# made from one. The scripts in scripts/dac_profiles/ reach them by to_measure(). An empty `clip` means no clipper: a new
-# design has none until swings.py has run. clip_from_db is the format's highest level, the most any profile may be
-# given. An entry moves to DESIGNS when its figures are in MEASURED.
-DESIGNS_TO_MEASURE: Dict[Tuple[str, int], _Design] = {
+    # above DSD256: solved exactly in z - 1 (scripts/dac_profiles/exact_loops.py); clip_from_db is the format's highest
+    # level, the most any profile may be given
     ("quiet", 22579200): _Design(
         c=(0.06873002198279127, 0.0023089980946246914, 4.857137290471631e-05, 6.876062741624742e-07,
            6.110296410423418e-09, 3.59776626240476e-11, -3.646061581463125e-15),
@@ -348,6 +306,65 @@ DESIGNS_TO_MEASURE: Dict[Tuple[str, int], _Design] = {
         clip_from_db=3.1),
 }
 
+# Measured by the scripts in scripts/dac_profiles/ (see the module's docstring), up to DSD256 on 24 November 2026 and above
+# it on 31 December 2026. first_fail_db None: no level failed up to SEARCH_TOP_DB (+3.6 dB SA-CD), so the highest level is
+# the format's own +3.10.
+MEASURED: Dict[Tuple[str, int], Dict[str, Any]] = {
+    ("quiet", 2822400): {"highest_db_sacd": 2.0, "snr_db": 122.6, "max_state": 2122150.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 2.4},
+    ("quiet", 3072000): {"highest_db_sacd": 2.5, "snr_db": 123.5, "max_state": 3235610.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 2.9},
+    ("quiet", 5644800): {"highest_db_sacd": 3.1, "snr_db": 125.5, "max_state": 179432000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 3.6},
+    ("quiet", 6144000): {"highest_db_sacd": 3.1, "snr_db": 126.1, "max_state": 282407000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("quiet", 11289600): {"highest_db_sacd": 3.1, "snr_db": 129.8, "max_state": 13308200000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("quiet", 12288000): {"highest_db_sacd": 3.1, "snr_db": 130.3, "max_state": 23551100000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 2822400): {"highest_db_sacd": 3.1, "snr_db": 97.4, "max_state": 19923.5,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": 3.5},
+    ("high-level", 3072000): {"highest_db_sacd": 3.1, "snr_db": 98.2, "max_state": 23789.7,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 5644800): {"highest_db_sacd": 3.1, "snr_db": 100.3, "max_state": 333252.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 6144000): {"highest_db_sacd": 3.1, "snr_db": 100.8, "max_state": 480969.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 11289600): {"highest_db_sacd": 3.1, "snr_db": 104.2, "max_state": 7370320.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 12288000): {"highest_db_sacd": 3.1, "snr_db": 104.6, "max_state": 11084300.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("quiet", 22579200): {"highest_db_sacd": 3.1, "snr_db": 133.2, "max_state": 1322250000000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("quiet", 24576000): {"highest_db_sacd": 3.1, "snr_db": 133.5, "max_state": 2363910000000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("quiet", 45158400): {"highest_db_sacd": 3.1, "snr_db": 136.2, "max_state": 148038000000000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("quiet", 49152000): {"highest_db_sacd": 3.1, "snr_db": 136.5, "max_state": 265547000000000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 22579200): {"highest_db_sacd": 3.1, "snr_db": 107.3, "max_state": 193857000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 24576000): {"highest_db_sacd": 3.1, "snr_db": 107.8, "max_state": 285587000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 45158400): {"highest_db_sacd": 3.1, "snr_db": 110.3, "max_state": 5491750000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+    ("high-level", 49152000): {"highest_db_sacd": 3.1, "snr_db": 110.6, "max_state": 8262840000.0,
+        "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None},
+}
+
+
+# Only for a profile not yet in MEASURED (while scripts/dac_profiles/ measures it): no level is allowed and the watch
+# is off.
+_UNMEASURED = {"highest_db_sacd": float("-inf"), "snr_db": float("nan"), "max_state": float("inf"),
+               "overloads_per_s": 0.0, "later_clips_per_s": 0.0, "overloads_1s": 0, "first_fail_db": None}
+
+
+# A new loop waits here until its tables are made: designed (scripts/dac_profiles/design_loops.py), not yet measured. It
+# is no profile: PROFILES does not hold it and profile() refuses it, so no stream is made from it. The scripts in
+# scripts/dac_profiles/ reach it by to_measure(). An empty `clip` means no clipper: a new design has none until swings.py
+# has run. An entry moves to DESIGNS when its figures are in MEASURED. None waits today.
+DESIGNS_TO_MEASURE: Dict[Tuple[str, int], _Design] = {}
+
 
 def _dsd_name(rate: int) -> str:
     """DSD64 (48 kHz family), DSD512, ...: 64 times the DSD multiple, the 48 kHz family said."""
@@ -411,7 +428,8 @@ def _build() -> Dict[Tuple[str, int], Profile]:
         if lacks:
             raise ValueError(f"the DSD loop {name!r} for {rate} Hz is in DESIGNS without its measured "
                              f"{', '.join(lacks)}: until its tables are complete it belongs in DESIGNS_TO_MEASURE")
-        out[(name, rate)] = _one(name, rate, d, m, _about(name, rate, d, m), MEASURED_HOW)
+        out[(name, rate)] = _one(name, rate, d, m, _about(name, rate, d, m),
+                                 MEASURED_HOW if rate <= 12288000 else MEASURED_HOW_ABOVE_DSD256)
     return out
 
 
@@ -422,6 +440,8 @@ MEASURED_HOW = (f"Measured 24 November 2026 by scripts/dac_profiles/measure_leve
                 f"{RUNS} seeds of {_X.num(RUN_S, 's')} at each level; the highest level is "
                 f"{_X.num(MARGIN_DB, 'dB')} under the lowest at which any run was void (an early integrator clipped), "
                 f"at most +3.10 dB SA-CD, and was confirmed on {CONFIRM_RUNS} more seeds with none void.")
+# the loops above DSD256 were measured the same way, later
+MEASURED_HOW_ABOVE_DSD256 = MEASURED_HOW.replace("24 November 2026", "31 December 2026")
 
 PROFILES: Dict[Tuple[str, int], Profile] = _build()
 

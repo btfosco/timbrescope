@@ -1,6 +1,6 @@
 """A request says what its rate is: the signal's own rate and its kind, PCM or DSD, from how it travels, never from how
 large the number is. The two ranges meet from DSD512 on: DSD1024 by DoP would run at 2.8224 or 3.072 MHz, the bit rates
-of DSD64 [DoP 1.1 §2, §3]. The rates above DSD256 are put in the list of rates here alone."""
+of DSD64 [DoP 1.1 §2, §3]."""
 import types
 
 import numpy as np
@@ -18,14 +18,9 @@ from dac.sink import base
 from dac.sink import files as FS
 from dac.sink.base import Device, OpenRequest, Readback, array_feed
 
-TODAY = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
+TO_DSD256 = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
 MORE = (22579200, 24576000, 45158400, 49152000)
 DSD1024 = MORE[2:]
-
-
-@pytest.fixture
-def more_rates(monkeypatch):
-    monkeypatch.setattr(T, "DSD_RATES", TODAY + MORE)
 
 
 def _stream(rate, n=4096, profile="quiet"):
@@ -36,11 +31,11 @@ def _stream(rate, n=4096, profile="quiet"):
                        lines=(), counts={}, figures={}, digest=M.digest(spec, bits))
 
 
-def test_the_kind_of_a_requests_rate_is_said_by_how_it_travels(more_rates):
-    for rate in TODAY + MORE[:2]:
+def test_the_kind_of_a_requests_rate_is_said_by_how_it_travels():
+    for rate in TO_DSD256 + MORE[:2]:
         r = OpenRequest("d", rate, 1, carrier="dop")
         assert (r.kind, r.rate, r.device_rate, r.samples_per_frame, r.width_needed) == ("dsd", rate, rate // 16, 16, 24)
-    for rate in TODAY + MORE:
+    for rate in TO_DSD256 + MORE:
         r = OpenRequest("d", rate, 1, carrier="dsd-file")
         assert (r.kind, r.device_rate, r.samples_per_frame, r.width_needed) == ("dsd", rate, 1, 1)
     # the same numbers as PCM are PCM: a carrier played as plain words, whatever DSD rate has that number
@@ -51,8 +46,8 @@ def test_the_kind_of_a_requests_rate_is_said_by_how_it_travels(more_rates):
         OpenRequest("d", 2822400, 1, carrier="dsd-native")
 
 
-def test_a_carrier_rate_comes_in_through_a_function_that_says_so(more_rates):
-    for rate in TODAY + MORE:
+def test_a_carrier_rate_comes_in_through_a_function_that_says_so():
+    for rate in TO_DSD256 + MORE:
         assert dop.dsd_rate_of_carrier(dop.carrier_rate(rate)) == rate
     assert OpenRequest("d", dop.dsd_rate_of_carrier(176400), 1, carrier="dop").rate == 2822400
     # DSD512's carrier rates are nobody's bit rate, and DSD1024's are DSD64's: neither is taken for the signal's rate
@@ -63,8 +58,8 @@ def test_a_carrier_rate_comes_in_through_a_function_that_says_so(more_rates):
         dop.dsd_rate_of_carrier(0)
 
 
-@pytest.mark.parametrize("rate", TODAY + MORE[:2])
-def test_a_device_at_another_rate_is_told_the_signals_own_rate(more_rates, rate):
+@pytest.mark.parametrize("rate", TO_DSD256 + MORE[:2])
+def test_a_device_at_another_rate_is_told_the_signals_own_rate(rate):
     dev = Device(id="d", name="D", transport="usb", channels=2, rates=(rate // 16,), formats=("int24",), volume=False, mute=False, dop=True)
     req = OpenRequest("d", rate, 1, carrier="dop")
     rb = dict(physical="int24", integer=True, width=24, sole_use=True, transport="usb")
@@ -74,7 +69,7 @@ def test_a_device_at_another_rate_is_told_the_signals_own_rate(more_rates, rate)
 
 
 @pytest.mark.parametrize("rate", DSD1024)
-def test_dsd1024_over_dop_is_refused_with_its_cause(more_rates, rate):
+def test_dsd1024_over_dop_is_refused_with_its_cause(rate):
     with pytest.raises(OpenRefused) as e:
         OpenRequest("d", rate, 1, carrier="dop")
     mhz = {45158400: "2.8224 MHz", 49152000: "3.072 MHz"}[rate]
@@ -83,14 +78,15 @@ def test_dsd1024_over_dop_is_refused_with_its_cause(more_rates, rate):
     assert "DSD512 or lower" in e.value.words and "File playback" in e.value.words
 
 
-def test_a_rate_outside_the_list_is_no_dsd_rate_as_before():
-    for rate in MORE:
+def test_the_list_ends_at_dsd1024_and_a_rate_outside_it_is_no_dsd_rate():
+    assert T.DSD_RATES == TO_DSD256 + MORE
+    for rate in (1411200, 90316800, 98304000):
         with pytest.raises(ValueError, match="DSD rate"):
             OpenRequest("d", rate, 1, carrier="dop")
 
 
 @pytest.mark.parametrize("rate", DSD1024)
-def test_a_run_at_dsd1024_on_an_audio_device_is_refused_before_anything_opens(more_rates, tmp_path, rate):
+def test_a_run_at_dsd1024_on_an_audio_device_is_refused_before_anything_opens(tmp_path, rate):
     from app import dacsource as DS
     from app import settings as ST
     s = ST.defaults()
@@ -119,7 +115,7 @@ def test_no_device_takes_a_files_bits(tmp_path):
 
 @pytest.mark.parametrize("rate", (2822400, 49152000))
 @pytest.mark.parametrize("fmt", ("dsf", "dsdiff"))
-def test_a_dsd_file_is_written_without_a_dop_word(more_rates, monkeypatch, tmp_path, rate, fmt):
+def test_a_dsd_file_is_written_without_a_dop_word(monkeypatch, tmp_path, rate, fmt):
     """At every rate, DSD1024 among them, which DoP doesn't carry here: the file holds the stream's own bits."""
     from app import dacsource as DS
     from dac.files import dsdiff, dsf
@@ -134,7 +130,7 @@ def test_a_dsd_file_is_written_without_a_dop_word(more_rates, monkeypatch, tmp_p
     assert got[0] == got[1]
     bits, r = (dsdiff.read_dsdiff if fmt == "dsdiff" else dsf.read_dsf)(next((tmp_path / "a").glob("0001-t.*")))[:2]
     assert int(r) == rate and np.array_equal(np.asarray(bits)[64:64 + 4096], st.bits)
-    if rate in TODAY:                        # a DoP feed is taken as before
+    if rate in TO_DSD256:                        # a DoP feed is taken as before
         monkeypatch.undo()
         monkeypatch.setattr(H, "header_dsd", lambda number, r, profile="quiet", seed=1: np.ones((64, 2), np.uint8))
         from dac.dsd.render import dop_feed

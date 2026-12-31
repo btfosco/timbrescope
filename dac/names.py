@@ -261,9 +261,10 @@ INFO = {
     "staircase": "A slow staircase of the smallest steps (one LSB at a time) is played, averaged over its cycles, and "
                  "each step's level read, channel by channel. Confirmed when every step rises by more than three times "
                  "the scatter of a rise; failed when one falls by that much; inconclusive when a step moves less.",
-    "dsdprofile": "The DSD modulator that made the test signals is checked on its own, for repeating patterns, idle "
-                  "tones, harmonics and noise against level, overloads and its stability. Failed: that profile is not "
-                  "fit to test a DAC with; choose another.",
+    "dsdprofile": "Each profile of the DSD modulator, Low noise and High level at every DSD rate, was checked on its own "
+                  "when it was made: for repeating patterns, idle tones, harmonics and noise against level, overloads "
+                  "and its stability. No run repeats these checks, so no run shows this one. Some of them are still "
+                  "open, as said below.",
     "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its results as "
                  "dashes with the error beside them, and the rest of the run stands. Failed names the step: measure "
                  "again, and keep the run if it repeats.",
@@ -959,6 +960,25 @@ def topic(family: Optional[str]) -> Optional[str]:
     return f"check_{family}" if family in INFO else None
 
 
+# further paragraphs of a check's topic, after its first: what is open among the DSD profiles' own checks
+# (dac.dsd.checks.PROFILE_FINDINGS, held to it by a test)
+INFO_MORE: Dict[str, Tuple[str, ...]] = {
+    "dsdprofile": (
+        "From DSD128 to DSD256 every profile passed all the checks.",
+        "At DSD64 three profiles have open checks: Low noise in both rate families, and High level in the 44.1 kHz family. "
+        "A tone between about −60 and −25 dB SA-CD brings out small odd harmonics that belong to the modulator, up to "
+        "−130 dB SA-CD with Low noise and −110 dB SA-CD with High level, and the noise beside a tone at −60 dB SA-CD "
+        "isn’t shaped as designed. With Low noise the check for repeating patterns is inconclusive too: at a DC "
+        "above the profile’s highest level the modulator becomes unstable.",
+        "At DSD512 and DSD1024 the check of the idle tone is inconclusive with every profile, because the tone is under "
+        "the noise of the stream.",
+        "High level at DSD1024 in the 44.1 kHz family failed the check for patterns in the modulator’s error. At "
+        "0 dB SA-CD the largest autocorrelation of the error is 0.0216, and the limit is 0.0212. With 1000 other dither "
+        "sequences it went over the limit twice. White noise goes over it in about 7 of 1000 records.",
+    ),
+}
+
+
 def check_topics() -> Dict[str, Dict[str, Any]]:
     """Every check's help topic, as app/ui/help.json holds them (a test holds the two the same): its name, its
     paragraph, and the name it had before, so the Guide's search finds it by either."""
@@ -966,7 +986,7 @@ def check_topics() -> Dict[str, Dict[str, Any]]:
     names.update({fam: name for fam, name, _ in list(ANALOGUE.values()) + [ANALOGUE_UNNAMED]})
     out = {}
     for fam, name in names.items():
-        paras = [INFO[fam]]
+        paras = [INFO[fam], *INFO_MORE.get(fam, ())]
         was = FORMERLY.get(fam)
         if isinstance(was, tuple):                     # (more than one name before this one: each, in the order they came)
             paras.append("Earlier versions called this check " + ", then ".join(f"“{w}”" for w in was) + ".")

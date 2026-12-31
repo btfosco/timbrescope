@@ -35,7 +35,7 @@ DAC = {
     "rate": ("enum", "run", 48000, (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000), "dac_rate"),
     "bits": ("enum", "run", 24, (16, 24), "dac_bits"),
     "inputBits": ("number", "run", 0, (0, 32), "dac_input_bits"),          # [AES17 3.7, 5.1.3]; 8 to 32 the program's
-    "dsdRate": ("enum", "run", 2822400, (2822400, 3072000, 5644800, 6144000, 11289600, 12288000), "dac_dsd_rate"),
+    "dsdRate": ("enum", "run", 2822400, (2822400, 3072000, 5644800, 6144000, 11289600, 12288000, 22579200, 24576000, 45158400, 49152000), "dac_dsd_rate"),
     "transport": ("enum", "run", "DoP", ("DoP",), "dac_transport"),
     "dsdFile": ("enum", "run", "DSF", ("DSF", "DSDIFF"), "dac_dsd_file"),   # [design 4.3, 5.5]
     "dither": ("enum", "run", "Triangular", ("Triangular", "Off"), "dac_dither"),
@@ -196,7 +196,10 @@ def test_dac_formats_parses_a_list_and_refuses_what_isn_t_one():
         {"fmt": "pcm", "rate": 96000, "bits": 24}, {"fmt": "pcm", "rate": 176400, "bits": 24},
         {"fmt": "dsd", "dsdRate": 6144000}, {"fmt": "dsd", "dsdRate": 3072000}, {"fmt": "pcm", "rate": 48000, "bits": 24}]
     assert [f["dsdRate"] for f in ST.dac_formats("DSD64, DSD128, DSD256, DSD256-48k")] == [2822400, 5644800, 11289600, 12288000]
-    for bad, says in (("DSD3", "'DSD3' isn't a DSD rate"), ("44.1k/16, 48k", "'48k': give its word length too, as 48k/24"),
+    assert [f["dsdRate"] for f in ST.dac_formats("DSD512, dsd512-48k, DSD1024, DSD1024-48k, DSD 49.152 MHz")] == [
+        22579200, 24576000, 45158400, 49152000]
+    for bad, says in (("DSD3", "'DSD3' isn't a DSD rate: DSD64, DSD128, DSD256, DSD512 or DSD1024"),
+                      ("DSD2048", "'DSD2048' isn't a DSD rate"), ("44.1k/16, 48k", "'48k': give its word length too, as 48k/24"),
                       ("32k/16", "'32k/16': 32000 Hz isn't offered"), ("48k/32", "'48k/32': 32 bits isn't offered"),
                       ("MQA", "'MQA' isn't a format")):
         with pytest.raises(ValueError) as e:

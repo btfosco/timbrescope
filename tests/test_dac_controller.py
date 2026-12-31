@@ -145,7 +145,7 @@ def test_dac_measurements_are_refused_without_a_digital_source_or_the_dac_hookup
 
 def test_state_has_the_dac_block_with_the_simulated_dacs_and_the_silent_measurements(ctl):
     st = ctl.state()["dac"]
-    assert [d["id"] for d in st["devices"]] == [SHARP, SLOW, "sim-dsd"] and st["demo"]
+    assert [d["id"] for d in st["devices"]] == [SHARP, SLOW, "sim-dsd", "sim-dsd512"] and st["demo"]
     assert st["source"] == "Analyzer outputs" and st["route"] is None and not st["open"] and st["restorePending"] == []
     for k in ("readback", "soleUse", "checks", "checkedAt", "l1Dbfs", "l2V", "gainDbVfs", "ppm", "driftPpmPerS",
               "dsdOffsetDb", "sentence"):
@@ -158,7 +158,7 @@ def test_state_has_the_dac_block_with_the_simulated_dacs_and_the_silent_measurem
     digital(ctl, device=SLOW)
     st = ctl.dac_info()
     assert st["route"] == "Audio device" and st["device"]["id"] == SLOW and st["device"]["volume"]
-    assert [d["id"] for d in ctl.audio_devices()["devices"]] == [SHARP, SLOW, "sim-dsd"]
+    assert [d["id"] for d in ctl.audio_devices()["devices"]] == [SHARP, SLOW, "sim-dsd", "sim-dsd512"]
     assert ctl.audio_devices()["source"] == "Audio device" and ctl.audio_devices()["demo"]
 
 

@@ -1289,7 +1289,7 @@
         { fact: files ? 'The player decides how it reaches the DAC' : tooFast(d.dsdRate) ? '' : 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)),
           warn: tooFast(d.dsdRate) ? QA.dsdName(+d.dsdRate).split(' ')[0] + ' isn’t sent over DoP. File playback writes it.'
             : dev && dev.dop && !dopOk(d.dsdRate) ? dev.name + ' doesn’t list ' + kHz(dop(d.dsdRate)) + ', the PCM rate that carries ' + QA.dsdName(+d.dsdRate) + '.' : '' }),
-      R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport', files ? { fact: 'For an audio device: a file’s player makes this choice' } : {}),
+      R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport', files ? { fact: 'The files’ player makes this choice' } : {}),
       ...(page === 'dac' && d.source !== 'Test files' ? [] : [R.pick('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file')]),
       R.pick('dac', 'profile', 'DSD modulator', choicesOf('dac', 'profile'), 'dac_profile', profileHint()),
       R.pick('dac', 'modDither', 'Modulator dither', choicesOf('dac', 'modDither'), 'dac_profile'));

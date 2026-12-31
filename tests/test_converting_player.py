@@ -885,7 +885,8 @@ def test_every_step_of_a_sequence_runs_with_the_project_s_conversion(ctl, monkey
 def test_the_simulated_dacs_play_as_in_0_61_0_bit_for_bit_and_the_player_is_off_by_default():
     want = {"sim-sharp-filter": "2576eea43ff1946f99a2f23892c2020f5643720d3a351b47d83aa0daf8a0330a",
             "sim-slow-filter": "a06abceb50bd2fb95f6651c01841c679aa37cb0215c4789ddd7b6b2191194135",
-            "sim-dsd": "3cb23e3e5468d4c66db24256d5267bd9fe5b392770756ab79305c4d231d62733"}      # made by 0.61.0
+            "sim-dsd": "3cb23e3e5468d4c66db24256d5267bd9fe5b392770756ab79305c4d231d62733",      # these made by 0.61.0
+            "sim-dsd512": "5171589161d0205edf0736464cb8ae62b6e48f871232f00429416e5d6c60803a"}      # and this one as it joined the demo
     sig = signals.make(spec("ratecheck", 44100, bits=24))
     for dev, make in presets.DEMO_DACS:
         d = make()

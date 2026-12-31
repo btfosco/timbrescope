@@ -21,7 +21,8 @@ and 3, to 0.1 dB), and overloads_1s, the overloads of the one-second stream at t
 
 Run time: 5.5 to 14 minutes per profile at DSD64, 13.5 to 50 at DSD128 and 80 to 160 at DSD256 (24 November 2026, four
 profiles side by side on a machine with other work). The time goes into the search: 20 runs of 10 s at each level.
-Above DSD256 it has not been run yet: up to about 3 hours at DSD512 and 10 at DSD1024 are expected for a quiet profile.
+Above DSD256 it took 0.9 to 2.3 hours per profile at DSD512 and 1.5 to 8 at DSD1024 (31 December 2026, on a Mac with other
+work).
 Each run needs a second run of the loop, which render() makes to read the level. Run one job per profile, with one
 core each. See the README in this folder.
 """
