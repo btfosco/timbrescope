@@ -89,6 +89,8 @@ NAMES = {"1": "no repeating output", "2": "the idle tone where it should be", "3
 SEVERITY = {"confirmed": 0, "not shown": 1, "cannot tell": 2, "failed": 3}
 
 FALSE_ALARM = 1e-3           # assumption: the chance that noise alone reads as a line anywhere in one check's tests
+                             # (check 5's limit is worked out from it too, but noise goes over that one more often:
+                             # CHECK5_NOISE_OVER)
 LINE_MIN_DB = 1.0            # assumption: however many averages, a line stands at least this far over the floor
 FLOOR_BINS = 32              # bins either side a local floor is the median of (as dac.dsd.figures' FLOOR_BINS)
 FLOOR_DOUBT_SD = 3.0         # a line's threshold allows for this many of the floor's own standard deviations
@@ -156,6 +158,11 @@ SPECTRUM_BANDS_PER_OCTAVE = 6        # the laid-over spectra are drawn in sixth-
 CHECK5_LEVELS_DB = (None, -60.0, 0.0)   # silence, a low tone and 0 dB SA-CD (the program's own)
 CHECK5_SAMPLES = 1 << 16             # decimated samples of each error record (the program's own)
 CHECK5_LAGS = 4096                   # [design 5.5, check 5]: a few thousand lags
+CHECK5_NOISE_OVER = 0.007            # how often white noise itself goes over check 5's limit, a record: 282 of 40,000
+                                     # records at the 44.1 kHz family's band and 149 of 20,000 at the 48 kHz family's
+                                     # (31 December 2026), not once in 1/FALSE_ALARM as the limit was worked out for.
+                                     # The whitening, a running mean over the spectrum, leaves noise its largest
+                                     # values at lags of about 1000 to 2000
 UNIFORM_PP_OVER_RMS_DB = 20.0 * math.log10(2.0 * math.sqrt(3.0))   # [design 5.5, check 5]: 10.8 dB for uniform noise
                                                                   # (peak-to-peak 2a over RMS a / sqrt(3))
 PP_TOL_DB = 3.0                      # assumption: the error's peak-to-peak over RMS within this of Gaussian noise's
@@ -1103,8 +1110,10 @@ def check5_error_waveform(profile, quick: bool = False) -> Outcome:
     silence, a tone at -60 dB SA-CD and one at 0 dB SA-CD: the decimated output less its mean and the tone (taken off on
     its bin; the record is whole periods; its harmonics stay, as part of the error), as a waveform. Its peak-to-peak over RMS against Gaussian noise's of the
     same length (and the 10.8 dB of uniform noise, for reference), within PP_TOL_DB; its whitened autocorrelation over
-    the lags against what white noise in the band gives, no lag (from ACF_FROM_LAG) further from it than noise would
-    reach once in 1/FALSE_ALARM."""
+    the lags against what white noise in the band gives, no lag (from ACF_FROM_LAG) further from it than a limit. The
+    limit is worked out for 1/FALSE_ALARM with every lag alike and by itself; white noise put through the same reading
+    goes over it in about 7 of 1000 records (CHECK5_NOISE_OVER), and a check reads three. So one record a little over it
+    does not show a pattern: a pattern comes back at the same lag with another dithering."""
     p = _profile(profile)
     nd = QUICK["samples5"] if quick else CHECK5_SAMPLES
     lags = QUICK["lags5"] if quick else CHECK5_LAGS
@@ -1158,7 +1167,7 @@ def check5_error_waveform(profile, quick: bool = False) -> Outcome:
         return Outcome("5", NAMES["5"], "failed",
                        f"The error with {lab}: peak-to-peak over RMS {_X.num(b['ppOverRmsDb'], 'dB')} against noise's "
                        f"{_X.num(b['gaussianDb'], 'dB')}, largest autocorrelation {_X.num(b['acfLargest'])} at lag "
-                       f"{b['acfAtLag']} (noise reaches {_X.num(b['acfLimit'])}).", figs, series)
+                       f"{b['acfAtLag']} (limit {_X.num(b['acfLimit'])}).", figs, series)
     return Outcome("5", NAMES["5"], "confirmed",
                    f"The decimated error of {len(rows)} inputs is noise-like: peak-to-peak over RMS within "
                    f"{_X.num(PP_TOL_DB, 'dB')} of Gaussian noise's {_X.num(gauss, 'dB')} (uniform noise's is "
