@@ -6,7 +6,7 @@ the code, with the same arithmetic, seeds and rounding, so that anyone can see w
 it after a change. Every run is deterministic: on the same code and machine a remake gives the same figures, digit for
 digit. Another kind of machine can differ in the last digits, far below what the tables show.
 
-| Script | Remakes | Takes (one process, a current machine) | Prints |
+| Script | Remakes | Takes (one process) | Prints |
 |---|---|---|---|
 | `design_loops.py` | `DESIGNS` in `profiles.py`: each loop's `c`, `g`, `zeros_hz`, `hinf` (and `corner_hz`) | under a second for all twelve | each profile's fields, ready to paste; with `--check`, "as in DESIGNS" or what differs |
 | `swings.py` | `DESIGNS` in `profiles.py`: each state's `swing` and its `clip` level | about 5 s a profile at DSD64, 10 s at DSD128, 20 s at DSD256; two to three minutes for all twelve | each profile's `clip` and `swing`, ready to paste; with `--check`, "as in DESIGNS" or what differs |
@@ -31,8 +31,15 @@ python scripts/dac_profiles/profile_checks.py --summary profile-checks high-leve
 ```
 
 Profiles are named `NAME@RATE` (`quiet` or `high-level`, and a DSD rate in hertz: 2822400, 3072000, 5644800, 6144000,
-11289600, 12288000); with none named, a script does all twelve. Each script runs one process; the long ones are best
-run one process a profile, as many side by side as there are cores to spare. Unless `TIMBRESCOPE_NATIVE_DIR` is set,
+11289600, 12288000); with none named, a script does all twelve, one after another, on one core.
+
+Send the long ones (`measure_levels.py`, `profile_checks.py`) to the batch queue, one job a profile, on any machine it
+has. The queue decides how many run at once, so nobody has to count free cores. State what one profile needs, one core
+and its memory: run one profile first and size the rest from what the queue measured. Give each job a time limit well above
+the times in the table, such as 8 hours. A job on another machine works on a copy of the folder, so bring each profile's
+JSON file back into one folder before `--summary` or `--check`.
+
+Unless `TIMBRESCOPE_NATIVE_DIR` is set,
 the compiled loop and the probe are built in a temporary folder that is removed afterwards, so nothing is left behind.
 
 ## The order, when something changes

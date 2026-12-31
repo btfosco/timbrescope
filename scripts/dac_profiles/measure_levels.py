@@ -19,11 +19,10 @@ and 3, to 0.1 dB), and overloads_1s, the overloads of the one-second stream at t
     python scripts/dac_profiles/measure_levels.py --summary DIR                  print MEASURED from DIR's JSON files
     python scripts/dac_profiles/measure_levels.py --check DIR                    compare DIR's figures with MEASURED
 
-Long: on a current machine 1.5 to 3.5 minutes a profile at DSD64, 3 to 9 minutes at DSD128 and 7 to 17 minutes at
-DSD256, about 80 minutes for all twelve one after another, when the search ran on a bare sine (the time is the search:
-20 runs of 10 s at each level). Each run now costs a second run of the loop, the level's reading render() makes: the
-high-level DSD64 profile took 6.5 minutes, so expect about twice those times or more. Run one process a profile, as
-many side by side as there are cores to spare.
+Long: 5.5 to 14 minutes a profile at DSD64, 13.5 to 50 at DSD128 and 80 to 160 at DSD256 (24 November 2026, four
+profiles side by side on a machine with other work). The time is the search, 20 runs of 10 s at each level, and each run
+costs a second run of the loop, the level's reading render() makes. Send one job a profile to the batch queue, each with
+one core (this folder's README).
 """
 from __future__ import annotations
 

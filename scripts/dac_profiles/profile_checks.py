@@ -8,9 +8,8 @@ cross-checks (run_all(profile, quick=False)) on every DSD modulator profile, and
 
 A finding is the outcome's own detail, except for check 3, whose finding first names the harmonics of a low tone
 (-20 dB SA-CD and under) that stood over the floor, the largest of them and the tones they were seen on, then gives
-the detail. Long: on a current machine about 1.5 minutes a profile at DSD64, 4 at DSD128 and 13 to 15 at DSD256, about
-75 minutes for all twelve one after another; run one process a profile, as many side by side as there are cores to
-spare.
+the detail. Long: about 1.5 minutes a profile at DSD64, 4 at DSD128 and 13 to 15 at DSD256, about 75 minutes for all
+twelve one after another. Send one job a profile to the batch queue, each with one core (this folder's README).
 """
 from __future__ import annotations
 
