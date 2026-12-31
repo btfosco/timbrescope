@@ -97,7 +97,7 @@ def test_the_slip_is_placed_and_timed_on_a_clock_that_drifts(at, frames):
     assert sum(float(fl["stepS"]) for fl in steps) * CARRIER == pytest.approx(frames, abs=0.05), rep.flagged
     where = at * N / FS
     assert any(abs(float(fl["tS"]) - where) <= rep.block_s for fl in steps), (where, rep.flagged)
-    assert [fl["slipAtS"] for fl in steps] == [pytest.approx(where, abs=1.5e-3)] * len(steps), (where, rep.flagged)
+    assert [fl["slipAtS"] for fl in steps] == [pytest.approx(where, abs=2e-4)] * len(steps), (where, rep.flagged)       # (the filter takes 0.65 ms)
     since = [fl["sinceChangeS"] - fl["slipAtS"] for fl in steps]
     assert since == [pytest.approx(2.0, abs=1e-6)] * len(steps), rep.flagged
     clean = _check(_record(np.random.default_rng((5, 1)), -35, a=a), fit, band_limited=True)
