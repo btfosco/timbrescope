@@ -313,6 +313,34 @@ class BitsLetGo:
         return self.__array__()
 
 
+class PackedBits:
+    """A DSD stream's bits eight to a byte, as the analysis holds them: it keeps every part of a run, and ten seconds of
+    stereo DSD1024 are 1 GB with a byte for each bit. Read as an array they are the bits as they were."""
+
+    def __init__(self, bits: np.ndarray):
+        b = np.asarray(bits)
+        self.shape = b.shape
+        self._packed = np.packbits(b, axis=0)
+        self.nbytes = int(self._packed.nbytes)
+
+    def __len__(self) -> int:
+        return self.shape[0]
+
+    def __array__(self, dtype: Any = None, copy: Any = None):
+        b = np.unpackbits(self._packed, axis=0, count=self.shape[0])
+        return b if dtype is None else b.astype(dtype, copy=False)
+
+    def __getitem__(self, k: Any):
+        return self.__array__()[k]
+
+
+def pack_bits(stream: Any) -> Any:
+    """The same stream with its bits as PackedBits; anything but a DSD stream with its bits in hand as it is."""
+    if not isinstance(stream, _M.DsdStream) or not isinstance(stream.bits, np.ndarray) or not len(stream.bits):
+        return stream
+    return dataclasses.replace(stream, bits=PackedBits(stream.bits))
+
+
 def let_bits_go(stream: Any) -> Any:
     """The same stream without its bits (BitsLetGo); anything but a DSD stream as it is."""
     if not isinstance(stream, _M.DsdStream) or isinstance(stream.bits, BitsLetGo):

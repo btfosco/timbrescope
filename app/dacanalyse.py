@@ -355,12 +355,12 @@ def clear_cache() -> None:
 
 def keep_sent(sent: Any) -> None:
     """Keep a DSD stream as sent (app.dacsource gives each it played), so analysing its run need not render it again."""
-    from dac.run import BitsLetGo
+    from dac.run import BitsLetGo, pack_bits
     if not isinstance(sent, _M.DsdStream) or not sent.digest or isinstance(sent.bits, BitsLetGo):
         return
-    _SENT[sent.digest] = sent
+    _SENT[sent.digest] = pack_bits(sent)
     _SENT.move_to_end(sent.digest)
-    while len(_SENT) > SENT_KEEP or (len(_SENT) > 1 and sum(int(np.asarray(x.bits).nbytes) for x in _SENT.values())
+    while len(_SENT) > SENT_KEEP or (len(_SENT) > 1 and sum(int(x.bits.nbytes) for x in _SENT.values())
                                      > SENT_KEEP_BYTES):
         _SENT.popitem(last=False)
 
@@ -688,7 +688,7 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
         _rebuild_notes(hit[0], entry, notes, checks, hit[2])
         return hit[0], hit[1]
     try:
-        sent = _sent(spec, entry, int(raw.fs), route)
+        sent = _RUN.pack_bits(_sent(spec, entry, int(raw.fs), route))
     except (Refused, ValueError) as e:
         checks.append({"level": "bad", "id": "part.unreadable", "reason": "part-unreadable", "part": name,
                        "text": f"The signal of part {name} could not be made again, so the part is "

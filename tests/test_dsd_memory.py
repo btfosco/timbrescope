@@ -1,6 +1,7 @@
 """Long DSD streams read, written and digested a stretch at a time: the figures, bytes and digests are to the last bit
 those of the stream turned into numbers whole, and a set of files holds one stream beyond the one being written. A
 second of stereo DSD1024 is 98 MB of bits and would be 0.7 GB of numbers."""
+import dataclasses
 import gc
 import hashlib
 import struct
@@ -269,3 +270,25 @@ def test_a_run_makes_an_earlier_parts_stream_again_when_it_is_asked_for(monkeypa
     again = r.sent(a)
     assert made == [1, 2, 1] and again is not first and again.digest == first.digest
     assert len(r._sent) == 1
+
+
+@pytest.mark.parametrize("n", (1, 7, 8, 40001))
+def test_the_analysis_holds_a_stream_packed_and_reads_the_same_bits(n):
+    from app import dacanalyse as DA
+    from dac.meas import dsd as D
+    st = dataclasses.replace(_stream(_bits(n + 16)), lead=5, tail=11)
+    held = RUN.pack_bits(st)
+    assert held.bits.nbytes == -(-(n + 16) // 8) * 2 and len(held.bits) == n + 16 and held.bits.shape == st.bits.shape
+    got = np.asarray(held.bits)
+    assert got.dtype == st.bits.dtype and np.array_equal(got, st.bits) and held.to_json() == st.to_json()
+    assert np.array_equal(held.bits[3:9], st.bits[3:9]) and M.digest(held.spec, held.bits) == M.digest(st.spec, st.bits)
+    for c in (0, 1):
+        assert np.array_equal(D._signal_bits(held, c), D._signal_bits(st, c))
+    assert RUN.pack_bits(held) is held and RUN.pack_bits(None) is None
+    gone = RUN.let_bits_go(st)
+    assert RUN.pack_bits(gone) is gone
+    DA.clear_cache()
+    DA.keep_sent(st)
+    kept = DA._SENT[st.digest]
+    DA.clear_cache()
+    assert isinstance(kept.bits, RUN.PackedBits) and np.array_equal(np.asarray(kept.bits), st.bits)
