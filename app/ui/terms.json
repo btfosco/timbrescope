@@ -5154,7 +5154,7 @@
    "keys": [
     "prefs.checkForRelease"
    ],
-   "hint": "Asks GitHub at startup for the latest release. Nothing is downloaded.",
+   "hint": "Asks GitHub for the latest release. Nothing is downloaded.",
    "basis": "a new name, for the notice of a newer release",
    "was": [],
    "status": "not yet decided",
@@ -27266,7 +27266,7 @@
   "sRuns": "Copies the runs and the reports too.",
   "pName": "The name of the saved preset.",
   "openLast": "What the window shows at startup.",
-  "newRelease": "Asks GitHub at startup for the latest release. Nothing is downloaded.",
+  "newRelease": "Asks GitHub for the latest release. Nothing is downloaded.",
   "follow": "Whether the window follows runs that a script starts.",
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",

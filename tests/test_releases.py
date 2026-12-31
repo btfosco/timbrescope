@@ -390,7 +390,7 @@ def test_the_line_in_the_window(tmp_path, ctl):
             got = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.help && document.querySelector('[data-act=\"pref-release\"]'))", [{"eval": LOOK % """
               await until(() => line().length === 1); const p = document.querySelector('[data-act="pref-release"]').closest('.panel'), out = { card: p.textContent };
               p.querySelector('[data-act="pref-release"][data-v="false"]').click(); await until(() => QA.S.server.prefs.checkForRelease === false && !line().length); return out;"""}])[0]
-            assert "Asks GitHub at startup for the latest release. Nothing is downloaded." in got["card"] and "Version 0.999.0 is available." in got["card"]
+            assert "Asks GitHub for the latest release. Nothing is downloaded." in got["card"] and "Version 0.999.0 is available." in got["card"]
         assert ctl.store.prefs()["checkForRelease"] is False
     finally:
         srv.stop()
