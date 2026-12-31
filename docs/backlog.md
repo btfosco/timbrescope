@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 30 December 2026, at version 0.77.0.
+Last updated: 31 December 2026, at version 0.77.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -1591,12 +1591,26 @@ and feedback are queued in issue #6.
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
   - [x] (0.75.0) the DSDIFF compression type chunk's size; readings below the analyzer's own noise or distortion
         said as such; the noise figure a clearance is held against; no timing carried from a part that slipped
-  - [ ] DSD: a stream over its peak limit says so on the result; the DSD cross-check reworked, with the stored
-        profiles made again
+  - [ ] DSD: a stream over its peak limit says so on every result made with it; a DSD recording's timing is read
+        block by block without what lies over the audio band (the next release, 0.78.0)
+  - [ ] DSD512 and DSD1024 (asked 31 December 2026; placed next, ahead of the lines below): the program's own DSD
+        test signals and test files at 22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with modulator profiles
+        for both rates. Played through the Mac's own audio output, DSD still travels as DoP: DSD512 where the device
+        offers 1411.2 or 1536 kHz; DSD1024 would need a carrier that devices do not offer
+  - [ ] native DSD sent by the app (asked 31 December 2026; placed after DSD512 and DSD1024): the app sends its DSD
+        test signals to the DAC by itself, without DoP, to a network endpoint (a streamer) and over USB. A design
+        first: which network protocols an endpoint accepts and which can be built from public documents, and whether
+        macOS lets an app send native DSD over USB, since its own audio system has no DSD format
   - [ ] the DAC check and the hookup confirmation keyed on the device that is named; later runs show the path
         words of the last check
   - [ ] reports, CSV files and archives without the analyzer's serial number unless it is asked for; safer
         writing of exports; corrections to the help
+  - [ ] DSD, after the review points of item 8: the check for a repeating pattern in the error of the program's own
+        modulators, reworked so that one strong tone cannot hide, with the stored profiles made again. A first
+        rework was built and not released: it read two tones closer than one bin as one tone, and so could fail a
+        stream that is sound and confirm one that is not. The released check does not see one strong tone; none of
+        the twelve stored profiles has one. First a question for the advisers: how one tone is told from two closer
+        than one bin
 - [ ] **8. The review points left unfixed** (145 on 25 November; the full text of each is in issue #5, "Document 3 of
       4"). Each was read against version 0.76.0 on 30 December 2026: 82 are closed (44 when the list was made, 38
       cured since by other work), one is cured with the DSD release, and 62 are open and listed here. None is known to
@@ -1783,6 +1797,15 @@ and feedback are queued in issue #6.
       91, and 25 more follow from the rules both accept. On 45 they differ on the words: the choice taken for each is
       listed for the owner. Issue #6's comment of 30 December lists every name. To build as one release of its own; in
       it the names that stand are marked as decided
+- [x] What native DSD covers. Answered 31 December 2026: the app sends the DSD itself, over USB or to a network
+      endpoint
+- [ ] DSD512 and DSD1024 (asked 31 December 2026): two questions, each with the answer taken. Which routes until the
+      app sends native DSD itself: test files at both rates, and DoP for DSD512 where the device offers the rate.
+      Which modulators: the two kinds there are, quiet and high-level, at each new rate
+- [ ] native DSD sent by the app (31 December 2026): which network endpoint comes first. Taken: the protocol that
+      the owner's streamer accepts and that can be built from public documents, named with the design
+- [ ] the DSD pattern check (31 December 2026): its rework comes after the review points of item 8, as a release of
+      its own (taken); or next, which moves everything after it by about a week
 
 ## 3. Needs the bench
 
