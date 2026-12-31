@@ -4099,7 +4099,10 @@ largest value found in them, such as 24/28. `record.departures` lists it under `
 `record.dsd.<signal>.streamFigures`: `peakModulation` (the signal), `peakModulationWhole` (the whole stream, with the
 fades before and after the signal), both as a share of full modulation, and `limitsOk.peakModulation`, false for a stream
 over the limit. Each DSD procedure's own `record.streams.<signal>` has the profile, seed, digest and figures of every DSD
-signal of the run that one of its readings rests on, so of every signal such an entry can name. The path checks
+signal of this run that one of its readings rests on. The table across DSD rates also has readings that the project's
+earlier runs made at other rates (`rates:<rate>:<figure>`, the rate marked `earlier` in that procedure's
+`record.dsdRatesTable`). Their entries stand as those runs wrote them: a signal that one of them names is that run's, at
+that rate, and not the signal of the same name in this run, and `streams` does not have it. The path checks
 (`path.dop`, `path.continuity`) and the clock readings have the entry too, but no `streams`. The run's record has
 `sacdVTestSignal` (by channel: `signal`, `peakModulation`, `peakModulationWhole`) only where the output at 0 dB SA-CD was read
 with a stream over the limit: a reading relative to that output of an earlier run then names the signal as `dsd:t0 of an

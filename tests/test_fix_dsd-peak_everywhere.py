@@ -411,3 +411,23 @@ def test_the_document_says_what_the_records_hold():
     at = text.index("**A DSD stream over the peak modulation limit.**")
     said = text[at:at + 2600]
     assert D.SACD_SIGNAL_RECORD in said and "of an earlier run" in said and "path.continuity" in said, said
+
+
+def test_a_signal_of_an_earlier_rate_is_not_this_runs_of_the_same_name(clean):
+    """S10 gives an earlier run's figure at another rate with its departure as that run wrote it; the streams in its record
+    are this run's alone, and the document says so."""
+    from pathlib import Path
+    ref = {n: clean[n] for n in ("dsd:t0", "pcm:t0")}
+    earlier = D.merge_rates([json.loads(json.dumps(D.rate_figures([_run("dsd.s1_reference", ref, ("dsd:t0",))], 5644800)))])
+    res = D.s10_rates(_MEAS._inp(ref, record={"dsdRates": earlier}))
+    got = _by_key(res)
+    assert got["rates:5644800:sacdV"] == ["dsd:t0"] and got["rates:2822400:sacdV"] == [], got
+    assert list(res.record["streams"]) == ["dsd:t0"]
+    assert res.record["streams"]["dsd:t0"]["digest"] == clean["dsd:t0"].sent.digest
+    assert res.record["streams"]["dsd:t0"]["figures"]["peakModulation"] <= T.DSD_MOD_LIMIT
+    table = res.record["dsdRatesTable"]
+    assert table["5644800"]["earlier"] is True and "earlier" not in table["2822400"]
+    text = " ".join((Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8").split())
+    said = text[text.index("**A DSD stream over the peak modulation limit.**"):][:2600]
+    assert "so of every signal such an entry can name" not in said
+    assert "is that run's, at that rate, and not the signal of the same name in this run, and `streams` does not have it" in said, said
