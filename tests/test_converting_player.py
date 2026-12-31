@@ -390,7 +390,7 @@ def _record(name, *, move=None, lost=0, down=None, fs=48000, seconds=1.9):
         noise = 10 ** ({"L": -101.6, "R": -98.8}[ch] / 20) * math.sqrt(fs / 2 / 19980.0)
         out.append(x + np.random.default_rng(i).normal(0, noise, len(t)))
     cap = Capture(fs, *out, 0, False, sig.spec, sig.digest, meta={"closingPilot": {"hz": 997.0}})
-    grid = R.to_grid(cap, CF.unity(fs, 44100), sig.period, 44100)
+    grid = R.to_grid(cap, CF.unity(fs, 44100), sig.period, 44100, kind="pcm")
     part = Part(name, sig.spec, sig, cap, grid, C.split(grid, sig))
     rep, why = DA._block_check(part, False)
     assert rep is not None and part.blocks["blocks"] == 11, why
@@ -475,7 +475,7 @@ def test_the_block_check_runs_on_no_record_without_a_tone():
     sig = _make("zero", rate=44100)
     x = _held(1000.0)
     part = Part("zero", sig.spec, sig, Capture(192000, x, x.copy(), 0, False, sig.spec, sig.digest, meta={}))
-    part = dataclasses.replace(part, grid=R.to_grid(part.capture, CF.unity(192000, 44100), 0, 44100))
+    part = dataclasses.replace(part, grid=R.to_grid(part.capture, CF.unity(192000, 44100), 0, 44100, kind="pcm"))
     assert DA._block_check(part, False) == (None, "no tone to time") and PC.player_tones(part) == (None, None)
 
 
@@ -784,7 +784,8 @@ def test_what_the_check_answers_for_dsd_that_comes_out_as_silence(dsd_stream):
     part = _dop_part(dsd_stream)
     x = np.random.default_rng(1).normal(0, 1e-6, len(part.capture.left))
     cap = dataclasses.replace(part.capture, left=x, right=x.copy())
-    part = dataclasses.replace(part, capture=cap, grid=R.to_grid(cap, CF.unity(192000, part.spec.rate), 0, part.spec.rate))
+    part = dataclasses.replace(part, capture=cap,
+                               grid=R.to_grid(cap, CF.unity(192000, part.spec.rate), 0, part.spec.rate, kind="pcm"))
     pc = _checks("path.dop", {"dsd:t0": part}, dict(STATED, format="DSD"), l2_v=2.0).checks[0]
     assert (pc.word, pc.reason) == ("failed", "dsd-hiss")
     assert pc.detail == DOP_SAID + " L: no tone at 997 Hz; R: no tone at 997 Hz. Measured on dsd:t0."

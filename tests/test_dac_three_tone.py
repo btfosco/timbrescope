@@ -64,7 +64,7 @@ def _as_run(name, rate, dither="tpdf", seconds=1.4, capture=192000):
                       params=dict(zip(("f1", "f2", "f3"), S.THREE_TONES[name]))))
     hz = sorted(ln.freq for ln in sig.lines if ln.channel == "L")
     k, _ = RUN.reading_periods(seconds, sig)
-    gfs = RS.grid_rate(rate, capture)
+    gfs = RS.grid_rate(rate, capture, kind="pcm")
     n = k * RS.grid_period(sig.period, rate, gfs)
     top = min(0.45 * capture, gfs / 2)
     images = [(im[0], "an image") for im in SP._tone_images(hz, rate, top + (I.CLEAR_BINS - 0.5) * gfs / n)]

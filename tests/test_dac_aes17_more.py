@@ -67,9 +67,9 @@ def _part(name, sig, dac, *, fs=RATE, periods=1, seconds=None, fit="dac", meta=N
     cap = Capture(fs=fs, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest, meta=dict(meta or {}))
     if seconds is not None:
-        g = RS.to_grid(cap, cf, 0, rate)
+        g = RS.to_grid(cap, cf, 0, rate, kind="pcm")
     else:
-        g = RS.to_grid(cap, cf, sig.period, rate, periods=periods)
+        g = RS.to_grid(cap, cf, sig.period, rate, periods=periods, kind="pcm")
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
 
 

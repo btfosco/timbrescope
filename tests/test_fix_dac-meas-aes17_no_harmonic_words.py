@@ -30,7 +30,7 @@ def _part_with_line(name, sig, dac, fs=48000):
     left, right = left + extra, right + extra
     cap = Capture(fs=fs, left=left, right=right, input_range=18, overloaded=False, spec=sig.spec, digest=sig.digest)
     fit = F.fit(left, right, fs, rate, sig.lines)
-    grid = RS.to_grid(cap, fit, sig.period, rate, periods=1)
+    grid = RS.to_grid(cap, fit, sig.period, rate, periods=1, kind="pcm")
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=grid, split=C.split(grid, sig))
 
 

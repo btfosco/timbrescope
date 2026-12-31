@@ -72,7 +72,7 @@ def _part(name, sig, dac, *, fs=48000, periods=1, faults=(), noise_dbv=-116.0, r
         fit = F.fit(left, right, fs, rate, sig.lines) if use_fit else F.unity(fs, rate)
     except Refused:
         fit = F.unity(fs, rate)
-    grid = RS.to_grid(cap, fit, sig.period, rate, periods=periods)
+    grid = RS.to_grid(cap, fit, sig.period, rate, periods=periods, kind="pcm")
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=grid, split=C.split(grid, sig))
 
 

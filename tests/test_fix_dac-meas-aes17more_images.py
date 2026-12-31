@@ -49,7 +49,7 @@ def _part(name, freq, *, spur=False):
     rng = lowest_range(peak_dbv(max(float(np.max(np.abs(left))), float(np.max(np.abs(right))))))
     cap = Capture(fs=FS, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest, meta={})
-    g = RS.to_grid(cap, ClockFit.of(FS, RATE, a0=T0, source="unity"), sig.period, RATE, periods=1)
+    g = RS.to_grid(cap, ClockFit.of(FS, RATE, a0=T0, source="unity"), sig.period, RATE, periods=1, kind="pcm")
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
 
 

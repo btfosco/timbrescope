@@ -157,7 +157,7 @@ def _pair():
     rng = lowest_range(peak_dbv(max(float(np.max(np.abs(left))), float(np.max(np.abs(right))))))
     cap = Capture(fs=fs, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest, meta={})
-    g = RS.to_grid(cap, ClockFit.of(fs, rate, a0=0.25, source="unity"), sig.period, rate, periods=1)
+    g = RS.to_grid(cap, ClockFit.of(fs, rate, a0=0.25, source="unity"), sig.period, rate, periods=1, kind="pcm")
     return Part(name="pair:mod", spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
 
 

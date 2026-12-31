@@ -96,12 +96,13 @@ def _family_base(rate: int) -> int:
     raise ValueError(f"{rate} Hz is not a DSD rate of the 44.1 kHz or 48 kHz family")
 
 
-def grid_rate(rate: int, fs_capture: int, kind: str = "pcm") -> int:
+def grid_rate(rate: int, fs_capture: int, kind: str) -> int:
     """The grid for a DAC at ``rate`` captured at ``fs_capture``: the smallest whole multiple of the DAC's rate at or
     above the capture rate [design 8.2], so the signal's period is a whole number of grid samples and the capture is
     never narrowed. 220500 for a 44.1 kHz DAC at 192 kHz capture, 192000 for 48 kHz; at 384 kHz capture 396900 and
     384000. `kind` says what the rate is: "pcm", or "dsd" for a DSD stream's bit rate, which maps to its PCM family, 44100
-    or 48000 Hz: a DSD64 stream at 192 kHz capture has the 220500 Hz grid.
+    or 48000 Hz: a DSD64 stream at 192 kHz capture has the 220500 Hz grid. It is always said: a DSD rate taken for a PCM
+    one would give a grid of megahertz.
 
     For the 44.1 kHz family at 384 kHz capture this is 396900 (9 x 44100), not twice the 220500 grid: [design 8.2]
     asks only for a multiple at or above the capture rate, and the smallest such multiple keeps the kernel's work
@@ -319,8 +320,8 @@ def grid_period(period_dac: int, rate: int, fs_grid: int) -> int:
     return num // int(rate)
 
 
-def to_grid(capture: Capture, fit: ClockFit, period_dac: int, rate: int, *, periods: Optional[int] = None,
-            lead_s: float = 0.0, native: Optional[bool] = None, kind: str = "pcm") -> GridRecord:
+def to_grid(capture: Capture, fit: ClockFit, period_dac: int, rate: int, *, kind: str, periods: Optional[int] = None,
+            lead_s: float = 0.0, native: Optional[bool] = None) -> GridRecord:
     """The capture on the DAC's grid [design 8.2]: both channels resampled at the instants the fit gives, a whole number
     of the signal's periods long.
 

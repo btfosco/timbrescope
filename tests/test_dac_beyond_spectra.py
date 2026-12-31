@@ -61,7 +61,7 @@ def _part(name, sig, dac, *, fs=96000, periods=1, noise_dbv=-116.0, seed=1):
     rng = lowest_range(peak_dbv(max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)))
     cap = Capture(fs=fs, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest)
-    g = RS.to_grid(cap, cf, sig.period, rate, periods=periods)
+    g = RS.to_grid(cap, cf, sig.period, rate, periods=periods, kind="pcm")
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
 
 
@@ -1151,7 +1151,7 @@ def _averaged_part(sig, mains_hz, fs=96000, periods=2):
     left, right = capture(dac, fs, T0, n, analyzer_noise_dbv=-116.0)
     cap = Capture(fs=fs, left=left, right=right, input_range=0, overloaded=False, spec=sig.spec, digest=sig.digest,
                   meta={"mainsHz": mains_hz})
-    g = RS.to_grid(cap, ClockFit.of(fs, rate, a0=T0, source="unity"), sig.period, rate, periods=periods)
+    g = RS.to_grid(cap, ClockFit.of(fs, rate, a0=T0, source="unity"), sig.period, rate, periods=periods, kind="pcm")
     split = C.split(g, sig, method="period-average", mains=(float(mains_hz),))
     return Part(name="t", spec=sig.spec, sent=sig, capture=cap, grid=g, split=split)
 
@@ -1203,7 +1203,7 @@ def test_x10_leaves_out_the_bins_the_split_gave_back_and_only_those():
     hum = 3e-2 * np.cos(2 * math.pi * hum_hz * (T0 + np.arange(n) / fs))
     cap = Capture(fs=fs, left=left + hum, right=right + hum, input_range=0, overloaded=False, spec=nz.spec,
                   digest=nz.digest, meta={"mainsHz": 50.0})
-    g = RS.to_grid(cap, ClockFit.of(fs, rate, a0=T0, source="unity"), nz.period, rate, periods=periods)
+    g = RS.to_grid(cap, ClockFit.of(fs, rate, a0=T0, source="unity"), nz.period, rate, periods=periods, kind="pcm")
     part = Part(name="noise:periodic", spec=nz.spec, sent=nz, capture=cap, grid=g,
                 split=C.split(g, nz, method="period-average", mains=(50.0,)))
     assert abs(fs / int(part.grid.period) - step) < 1e-9

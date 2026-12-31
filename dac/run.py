@@ -661,7 +661,7 @@ def _session_fit(capture: _M.Capture, sent: Any, fit: _M.ClockFit, info: Dict[st
 
 
 def _grid(capture: _M.Capture, fit: _M.ClockFit, period: int, rate: int, span, info: Dict[str, Any],
-          kind: str = "pcm") -> Optional[_M.GridRecord]:
+          kind: str) -> Optional[_M.GridRecord]:
     cap, f = capture, fit
     if span is not None:
         k0, k1 = int(span[0]), int(span[1])
@@ -1542,7 +1542,7 @@ class Runner:
             # DAC time 0 at the signal's first frame, not the feed's
             a0, a1, a2 = placed.a
             fit = _M.ClockFit(fs, rate, (a0 - n_p / rate, a1, a2), placed.sigma_s, placed.source)
-            kt = _RS.kernel_table(fs, _RS.grid_rate(rate, fs))
+            kt = _RS.kernel_table(fs, _RS.grid_rate(rate, fs, "pcm"))
             k_a = float(fit.capture_frame(guard / rate))
             k_b = float(fit.capture_frame((n_sig - guard) / rate))
             k0 = max(0, int(math.floor(k_a)) - kt.reach - 2)

@@ -54,7 +54,7 @@ def _multitone(rate, record_s, *, invert, delay_s, periods=4):
     rng = lowest_range(peak_dbv(max(float(np.max(np.abs(left))), float(np.max(np.abs(right))))))
     cap = Capture(fs=FS, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest, meta={})
-    g = RS.to_grid(cap, cf, sig.period, rate, periods=periods)
+    g = RS.to_grid(cap, cf, sig.period, rate, periods=periods, kind="pcm")
     return Part(name="multitone", spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
 
 

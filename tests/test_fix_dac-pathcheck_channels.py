@@ -67,9 +67,9 @@ def _part(name, sig, *, faults=(), dac_kw=None, seconds=0.9, fit="auto", stream_
         except Refused:
             pass
     try:
-        grid = R.to_grid(cap, cf, sig.period, rate)
+        grid = R.to_grid(cap, cf, sig.period, rate, kind="pcm")
     except ValueError:
-        grid = R.to_grid(cap, cf, 0, rate)
+        grid = R.to_grid(cap, cf, 0, rate, kind="pcm")
     try:
         sp = C.split(grid, sig)
     except ValueError:

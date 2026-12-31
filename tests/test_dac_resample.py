@@ -97,20 +97,20 @@ def _capture_frames(seconds: float, ppm: float, lead_s: float = 0.0, reach: int 
 # --- the grid ---------------------------------------------------------------------------------------------------------
 
 def test_grid_rate_for_both_families_at_192_and_384_khz():
-    assert R.grid_rate(44100, 192000) == 220500       # [design 8.2]: the 44.1 kHz family at 192 kHz
-    assert R.grid_rate(48000, 192000) == 192000       # [design 8.2]: the 48 kHz family
-    assert R.grid_rate(44100, 384000) == 396900       # the smallest multiple at or above 384 kHz
-    assert R.grid_rate(48000, 384000) == 384000
-    assert R.grid_rate(88200, 192000) == 264600
-    assert R.grid_rate(96000, 192000) == 192000
-    assert R.grid_rate(176400, 192000) == 352800
-    assert R.grid_rate(192000, 192000) == 192000
-    assert R.grid_rate(88200, 384000) == 441000
-    assert R.grid_rate(44100, 48000) == 88200         # a [design 10.4] K3 comparison capture: never narrowed
+    assert R.grid_rate(44100, 192000, kind="pcm") == 220500       # [design 8.2]: the 44.1 kHz family at 192 kHz
+    assert R.grid_rate(48000, 192000, kind="pcm") == 192000       # [design 8.2]: the 48 kHz family
+    assert R.grid_rate(44100, 384000, kind="pcm") == 396900       # the smallest multiple at or above 384 kHz
+    assert R.grid_rate(48000, 384000, kind="pcm") == 384000
+    assert R.grid_rate(88200, 192000, kind="pcm") == 264600
+    assert R.grid_rate(96000, 192000, kind="pcm") == 192000
+    assert R.grid_rate(176400, 192000, kind="pcm") == 352800
+    assert R.grid_rate(192000, 192000, kind="pcm") == 192000
+    assert R.grid_rate(88200, 384000, kind="pcm") == 441000
+    assert R.grid_rate(44100, 48000, kind="pcm") == 88200         # a [design 10.4] K3 comparison capture: never narrowed
     # every grid is a whole multiple of the DAC's rate and at or above the capture rate
     for rate in (32000, 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000):
         for fs in (48000, 96000, 192000, 384000):
-            g = R.grid_rate(rate, fs)
+            g = R.grid_rate(rate, fs, kind="pcm")
             assert g % rate == 0 and g >= fs and g - rate < fs
     # a DSD rate maps to its PCM family
     assert R.grid_rate(2822400, 192000, kind="dsd") == 220500
@@ -119,9 +119,9 @@ def test_grid_rate_for_both_families_at_192_and_384_khz():
     assert R.grid_rate(12288000, 384000, kind="dsd") == 384000
     assert R.grid_rate(11289600, 384000, kind="dsd") == 396900
     with pytest.raises(ValueError):
-        R.grid_rate(0, 192000)
+        R.grid_rate(0, 192000, kind="pcm")
     with pytest.raises(ValueError):
-        R.grid_rate(48000, -1)
+        R.grid_rate(48000, -1, kind="pcm")
     with pytest.raises(ValueError):
         R.grid_rate(3000000, 192000, kind="dsd")                  # neither family
 
@@ -224,8 +224,8 @@ def test_compiled_and_numpy_to_grid_agree():
     _need_native()
     fit = ClockFit.of(FS, 44100, ppm=-123.7, drift_ppm_per_s=0.01, a0=0.37)
     cap = _capture(fit, 30000, [(20000.0, AMP, 0.3)], [(997.0, AMP, 1.1)])
-    a = R.to_grid(cap, fit, 441, 44100, native=False)
-    b = R.to_grid(cap, fit, 441, 44100, native=True)
+    a = R.to_grid(cap, fit, 441, 44100, native=False, kind="pcm")
+    b = R.to_grid(cap, fit, 441, 44100, native=True, kind="pcm")
     for u, v in ((a.left, b.left), (a.right, b.right)):
         assert u.shape == v.shape and np.max(np.abs(u - v)) <= 1e-9 * np.max(np.abs(u))
 
@@ -278,8 +278,8 @@ def test_nothing_above_minus_150_dbc_at_every_offset(rate, f_hi, period):
     for ppm in OFFSETS:
         fit = ClockFit.of(FS, rate, ppm=ppm, a0=0.0123)
         cap = _capture(fit, _capture_frames(period / rate, ppm), [(f_hi, AMP, 0.3)], [(997.0, AMP, -0.7)])
-        g = R.to_grid(cap, fit, period, rate, periods=1)
-        assert g.fs == R.grid_rate(rate, FS) and g.left.size == g.period == period * g.fs // rate
+        g = R.to_grid(cap, fit, period, rate, periods=1, kind="pcm")
+        assert g.fs == R.grid_rate(rate, FS, kind="pcm") and g.left.size == g.period == period * g.fs // rate
         for y, f in ((g.left, f_hi), (g.right, 997.0)):
             a, worst, _, _ = _spectrum(y, g.fs, f)
             assert worst < ACCEPT, (rate, ppm, f, worst)
@@ -291,7 +291,7 @@ def test_a_changing_ratio_needs_nothing_more():
     nothing above -150 dBc."""
     fit = ClockFit.of(FS, 48000, ppm=-37.3, drift_ppm_per_s=0.1, a0=0.2)
     cap = _capture(fit, _capture_frames(0.5, 40), [(20000.0, AMP, 0.0)])
-    g = R.to_grid(cap, fit, 24000, 48000, periods=1)
+    g = R.to_grid(cap, fit, 24000, 48000, periods=1, kind="pcm")
     assert _spectrum(g.left, g.fs, 20000.0)[1] < ACCEPT
 
 
@@ -325,7 +325,7 @@ def test_a_grid_below_the_capture_rate_keeps_out_what_lies_above_its_half_rate(f
 
 def _grid_tone(rate: int, f: float, ppm: float, seconds: float, *, a0: float = 0.0, kt=None, start_t: float = 0.002):
     """A tone through the resampler onto the grid, ``seconds`` of whole periods, with a table of choice."""
-    fs_g = R.grid_rate(rate, FS)
+    fs_g = R.grid_rate(rate, FS, kind="pcm")
     kt = kt or R.kernel_table(FS, fs_g)
     fit = ClockFit.of(FS, rate, ppm=ppm, a0=a0)
     n_out = int(round(seconds * fs_g))
@@ -338,7 +338,7 @@ def test_flat_to_the_top_of_the_band(rate):
     """Tones at 1, 10, 20, 40 and 80 kHz at 192 kHz capture keep their level within 0.001 dB, at round and non-round
     offsets (which walk the output instants across every fraction of a frame), on the 192000, 352800 and 220500 Hz
     grids (the last the one every 44.1 kHz-family DAC is measured on)."""
-    assert R.grid_rate(rate, FS) in (192000, 352800, 220500)
+    assert R.grid_rate(rate, FS, kind="pcm") in (192000, 352800, 220500)
     for f in (1000.0, 10000.0, 20000.0, 40000.0, 80000.0):
         for ppm in (0, 37.3, -123.7, 1000):
             y, fs_g = _grid_tone(rate, f, ppm, 0.05)
@@ -410,7 +410,7 @@ def test_to_grid_starts_on_a_whole_dac_frame_after_the_lead_in_and_the_reach():
     phase = 0.9
     n = _capture_frames(0.2, 1000, lead_s=lead)
     cap = _capture(fit, n, [(20000.0, AMP, phase)], [(997.0, 0.1, 0.0)])
-    g = R.to_grid(cap, fit, period, rate, lead_s=lead)
+    g = R.to_grid(cap, fit, period, rate, lead_s=lead, kind="pcm")
     assert isinstance(g, GridRecord)
     assert g.fs == 220500 and g.period == period * 5 and g.left.size == g.periods * g.period
     assert g.right.size == g.left.size and g.fit is fit
@@ -423,7 +423,7 @@ def test_to_grid_starts_on_a_whole_dac_frame_after_the_lead_in_and_the_reach():
     assert p[0] - (lead * FS + kt.reach) < FS / rate + 1     # and no later than it need be
     # as many whole periods as the capture holds: one more would not fit
     with pytest.raises(ValueError, match="capture frames more"):
-        R.to_grid(cap, fit, period, rate, periods=g.periods + 1, lead_s=lead)
+        R.to_grid(cap, fit, period, rate, periods=g.periods + 1, lead_s=lead, kind="pcm")
     # phases compare with the signal as sent: the tone's phase at grid sample 0 is its phase at DAC time start_t
     X = np.fft.rfft(g.left)
     b = int(round(20000.0 * g.left.size / g.fs))
@@ -439,26 +439,27 @@ def test_record_plus_margin_is_enough_at_the_largest_offset():
     for ppm in (1000, -1000):
         fit = ClockFit.of(FS, rate, ppm=ppm)
         n = record + R.margin_frames(FS, R.REACH, 0.02, 1000, record)
-        g = R.to_grid(_capture(fit, n, [(1000.0, AMP, 0.0)]), fit, period, rate, periods=periods, lead_s=0.02)
+        g = R.to_grid(_capture(fit, n, [(1000.0, AMP, 0.0)]), fit, period, rate, periods=periods, lead_s=0.02,
+                      kind="pcm")
         assert g.periods == periods and g.left.size == periods * period * 4
         short = _capture(fit, int(0.9 * n), [(1000.0, AMP, 0.0)])
         with pytest.raises(ValueError, match="capture frames more"):
-            R.to_grid(short, fit, period, rate, periods=periods, lead_s=0.02)
+            R.to_grid(short, fit, period, rate, periods=periods, lead_s=0.02, kind="pcm")
 
 
 def test_to_grid_with_no_period_and_refusals():
     fit = ClockFit.of(FS, 48000, ppm=12.0)
     cap = _capture(fit, 4000, [(1000.0, AMP, 0.0)])
-    g = R.to_grid(cap, fit, 0, 48000)
+    g = R.to_grid(cap, fit, 0, 48000, kind="pcm")
     assert g.period == 0 and g.periods == 0 and g.left.size > 3000
     with pytest.raises(ValueError):
-        R.to_grid(cap, fit, 0, 48000, periods=2)
+        R.to_grid(cap, fit, 0, 48000, periods=2, kind="pcm")
     with pytest.raises(ValueError, match="not 44100"):
-        R.to_grid(cap, fit, 48, 44100)                       # the fit is for another rate
+        R.to_grid(cap, fit, 48, 44100, kind="pcm")                       # the fit is for another rate
     with pytest.raises(ValueError):
-        R.to_grid(cap, ClockFit.of(96000, 48000), 48, 48000)  # the fit is for another capture rate
+        R.to_grid(cap, ClockFit.of(96000, 48000), 48, 48000, kind="pcm")  # the fit is for another capture rate
     with pytest.raises(ValueError, match="too short"):
-        R.to_grid(_capture(fit, 300, [(1000.0, AMP, 0.0)]), fit, 48, 48000)
+        R.to_grid(_capture(fit, 300, [(1000.0, AMP, 0.0)]), fit, 48, 48000, kind="pcm")
     dsd = ClockFit.of(FS, 2822400)
     with pytest.raises(ValueError, match="whole number"):
         R.to_grid(_capture(dsd, 4000, [(1000.0, AMP, 0.0)]), dsd, 100, 2822400, kind="dsd")
@@ -516,7 +517,7 @@ def test_a_192_khz_capture_goes_through_the_compiled_path_one_call_a_channel(mon
     kt = R.kernel_table(FS, 220500)                          # the table once, before the work is counted
     assert R.kernel_table(FS, 220500) is kt                  # ... and the same object again: made once, kept
     work = _Work(monkeypatch)
-    g = R.to_grid(cap, fit, 44100, 44100, native=True)
+    g = R.to_grid(cap, fit, 44100, 44100, native=True, kind="pcm")
     assert g.periods == 1 and g.fs == 220500
     _check_work(work, g, kt.reach)
     assert kt.reach == R.REACH and kt.table.shape == (R.N_FRAC + 4, 2 * R.REACH)
@@ -530,7 +531,7 @@ def test_the_speed_requirement_at_384_khz_is_linear_in_the_record():
     _need_native()
     fs = 384000
     fit = ClockFit.of(fs, 44100, ppm=-123.7, a0=0.0123)
-    assert R.grid_rate(44100, fs) == 396900
+    assert R.grid_rate(44100, fs, kind="pcm") == 396900
     kt = R.kernel_table(fs, 396900)                          # the table once, before the work is counted
     outs = {}
     for seconds in (2, 4):
@@ -540,7 +541,7 @@ def test_the_speed_requirement_at_384_khz_is_linear_in_the_record():
         del t
         with pytest.MonkeyPatch.context() as mp:
             work = _Work(mp)
-            g = R.to_grid(cap, fit, 44100, 44100, native=True)
+            g = R.to_grid(cap, fit, 44100, 44100, native=True, kind="pcm")
             _check_work(work, g, kt.reach)
         assert g.fs == 396900 and g.periods == seconds - 1
         outs[seconds] = g.left.size
@@ -604,7 +605,7 @@ def test_the_work_counts_catch_a_table_made_afresh_and_a_loop_in_python(monkeypa
     cap = _capture(fit, 2 * FS, [(997.0, AMP, 0.0)], [(20000.0, AMP, 0.0)])
     work = _Work(monkeypatch)
     R._table.cache_clear()                                   # planted: the table forgotten, so made inside to_grid
-    g = R.to_grid(cap, fit, 44100, 44100, native=True)
+    g = R.to_grid(cap, fit, 44100, 44100, native=True, kind="pcm")
     with pytest.raises(AssertionError, match="evaluated afresh"):
         _check_work(work, g, R.REACH)
     work = _Work(monkeypatch)
@@ -615,7 +616,7 @@ def test_the_work_counts_catch_a_table_made_afresh_and_a_loop_in_python(monkeypa
         return np.concatenate((resample(x, pos[:h], kt, native=native), resample(x, pos[h:], kt, native=native)))
 
     monkeypatch.setattr(R, "resample", by_halves)
-    g = R.to_grid(cap, fit, 44100, 44100, native=True)
+    g = R.to_grid(cap, fit, 44100, 44100, native=True, kind="pcm")
     with pytest.raises(AssertionError):
         _check_work(work, g, R.REACH)
     assert len(work.rows) == 4

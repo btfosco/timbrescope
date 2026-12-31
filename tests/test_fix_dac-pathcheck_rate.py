@@ -46,9 +46,9 @@ def _repeated(name, sig, fs=FS_DEFAULT, seconds=0.2):
     cap = Capture(fs, left, right, 0, False, sig.spec, sig.digest)
     cf = CF.fit(left, right, fs, sig.spec.rate, sig.lines)
     try:
-        grid = R.to_grid(cap, cf, sig.period, sig.spec.rate)
+        grid = R.to_grid(cap, cf, sig.period, sig.spec.rate, kind="pcm")
     except ValueError:
-        grid = R.to_grid(cap, cf, 0, sig.spec.rate)
+        grid = R.to_grid(cap, cf, 0, sig.spec.rate, kind="pcm")
     try:
         sp = C.split(grid, sig)
     except ValueError:

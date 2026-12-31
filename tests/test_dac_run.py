@@ -419,14 +419,14 @@ def test_record_frames_is_the_reading_and_its_margins_in_whole_chunks():
     for fs in (48000, 192000, 384000):
         n = RUN.record_frames(1.4, sig, fs)
         assert n % 2048 == 0
-        reach = R.kernel_table(fs, R.grid_rate(RATE, fs)).reach
+        reach = R.kernel_table(fs, R.grid_rate(RATE, fs, kind="pcm")).reach
         need = 2 * fs + R.margin_frames(fs, reach, 0.0, 1500.0, 2 * fs)
         assert need <= n < need + 2048
     # [design 8.2 "Speed"] names a 60 s record at 384 kHz, the longest acquisitionS: never cut short
     tone = signals.make(_sine(1000.0))
     for secs, fs in ((30.0, 384000), (44.0, 192000), (RUN.ACQUISITION_S_MOST, 192000), (RUN.ACQUISITION_S_MOST, 384000)):
         n = RUN.record_frames(secs, tone, fs)
-        reach = R.kernel_table(fs, R.grid_rate(RATE, fs)).reach
+        reach = R.kernel_table(fs, R.grid_rate(RATE, fs, kind="pcm")).reach
         assert n >= secs * fs + R.margin_frames(fs, reach, 0.0, 1500.0, int(secs * fs)), (secs, fs)
         assert n <= RUN.MAX_FRAMES
     # past what one acquisition takes: refused, with the longest reading at that rate, never shortened

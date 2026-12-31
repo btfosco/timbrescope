@@ -67,7 +67,7 @@ def _x8(dac):
     rng = lowest_range(peak_dbv(max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)))
     cap = Capture(fs=RATE, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest, meta={})
-    g = RS.to_grid(cap, cf, sig.period, RATE, periods=periods)
+    g = RS.to_grid(cap, cf, sig.period, RATE, periods=periods, kind="pcm")
     part = Part(name="slow", spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
     return M.x8_idle_tones(MeasInput(parts={"slow": part}, settings={"dac": {}, "mainsHz": 50.0,
                         "path": {"extL": 0.0, "extR": 0.0}}))

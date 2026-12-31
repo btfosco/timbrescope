@@ -675,7 +675,7 @@ class _Plan:
         self.lay, self.fs, self.levels = lay, int(fs), list(levels)
         rate = lay.rate
         self.lo, self.hi = band(rate, fs)
-        self.fs_g = _RS.grid_rate(rate, fs)
+        self.fs_g = _RS.grid_rate(rate, fs, "pcm")
         self.m_g = self.fs_g // rate
         self.m_o = min(2, self.m_g)
         self.fo = float(self.m_o * rate)

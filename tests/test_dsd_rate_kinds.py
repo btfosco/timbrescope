@@ -145,9 +145,19 @@ def test_a_dsd_file_is_written_without_a_dop_word(more_rates, monkeypatch, tmp_p
 
 def test_the_grid_goes_by_the_kind_of_the_rate_it_is_given():
     assert RS.grid_rate(2822400, 192000, kind="dsd") == 220500 and RS.grid_rate(49152000, 384000, kind="dsd") == 384000
-    assert RS.grid_rate(1411200, 192000) == 1411200 and RS.grid_rate(2822400, 192000) == 2822400
+    assert RS.grid_rate(1411200, 192000, kind="pcm") == 1411200 and RS.grid_rate(2822400, 192000, kind="pcm") == 2822400
     with pytest.raises(ValueError):
         RS.grid_rate(48000, 192000, kind="dop")
+
+
+def test_what_a_rate_is_is_always_said():
+    """An old call with a DSD rate and nothing said would get a PCM grid of megahertz."""
+    with pytest.raises(TypeError, match="kind"):
+        RS.grid_rate(2822400, 192000)
+    with pytest.raises(TypeError, match="kind"):
+        RS.to_grid(None, None, 0, 2822400)
+    with pytest.raises(TypeError, match="kind"):
+        RUN._grid(None, None, 0, 2822400, None, {})
     sent = _stream(5644800)
     assert RUN.record_frames(0.1, sent, 192000) < 0.2 * 192000 + 2048 * 2
 

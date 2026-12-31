@@ -50,7 +50,8 @@ def _part(name, sig, dac, fs, *, seconds=None):
     rng = lowest_range(peak_dbv(max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)))
     cap = Capture(fs=fs, left=left, right=right, input_range=rng, overloaded=False, spec=sig.spec,
                   digest=sig.digest, meta={})
-    g = RS.to_grid(cap, cf, 0, rate) if seconds is not None else RS.to_grid(cap, cf, sig.period, rate, periods=1)
+    how = {} if seconds is not None else {"periods": 1}
+    g = RS.to_grid(cap, cf, 0 if seconds is not None else sig.period, rate, kind="pcm", **how)
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
 
 

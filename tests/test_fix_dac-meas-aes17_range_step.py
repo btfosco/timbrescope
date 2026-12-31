@@ -43,7 +43,7 @@ def _part(name, sig, *, rng=0, scale_db=0.0, fs=48000, periods=1):
         fit = F.fit(left, right, fs, rate, sig.lines)
     except Refused:
         fit = F.unity(fs, rate)
-    grid = RS.to_grid(cap, fit, sig.period, rate, periods=periods)
+    grid = RS.to_grid(cap, fit, sig.period, rate, periods=periods, kind="pcm")
     return Part(name=name, spec=sig.spec, sent=sig, capture=cap, grid=grid, split=C.split(grid, sig))
 
 
