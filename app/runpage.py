@@ -554,6 +554,7 @@ class Page:
             differ = len({w for _, w in whys}) > 1
             why = [f["said"]["reason"]] if self.p.get("kind") == "tables" and (f.get("said") or {}).get("reason") else \
                 [("" if k == "LR" else k + ": ") + _s(w) for k, w in whys] if differ else list(dict.fromkeys(_s(w) for _, w in whys))
+            why += [f["testSignal"]] if f.get("testSignal") else []        # (a DSD test signal over the peak modulation limit)
             if compact:
                 if not one:
                     at = [re.sub(r"^(read )?at ", "", _s(((per.get(c) or per.get("LR")) or {}).get("where"))) for c in cols]

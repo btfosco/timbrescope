@@ -4104,7 +4104,9 @@ signal of the run that one of its readings rests on, so of every signal such an 
 `sacdVTestSignal` (by channel: `signal`, `peakModulation`, `peakModulationWhole`) only where the output at 0 dB SA-CD was read
 with a stream over the limit: a reading relative to that output of an earlier run then names the signal as `dsd:t0 of an
 earlier run`, and `streams` does not have that one. A stream within the limit adds nothing to a reading, and a dash has no
-such entry.
+such entry. On a level sweep's page in `present`, the figures `lowestThdn` and `topThdn` have `testSignal` where a reading
+they show has the entry: the words that the card shows and the figure's row in All results and in the report adds to its
+reasons.
 
 ### The signal as sent
 

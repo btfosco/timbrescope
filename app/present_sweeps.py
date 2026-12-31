@@ -70,12 +70,15 @@ def dash(why: str, standing: str = "not measured") -> Dict[str, Any]:
 
 
 def _figure(fid: str, name: str, per: Dict[str, Dict[str, Any]], card: bool, order: float, rows: Sequence[Any] = (),
-            graded: bool = False, detail: Optional[List[List[str]]] = None, short: str = "") -> Dict[str, Any]:
+            graded: bool = False, detail: Optional[List[List[str]]] = None, short: str = "",
+            test_signal: str = "") -> Dict[str, Any]:
     f = PR._figure(fid, name, per, card, order, None, graded)
     f["rows"] = sorted(set(rows))                          # the steps this figure was read at (rows of the step table)
     f["detail"] = detail or []                              # [what, L, R] rows the Detail shows above the step table
-    if short:
-        f["short"] = short
+    if short or test_signal:
+        f["short"] = short or test_signal
+    if test_signal:
+        f["testSignal"] = test_signal                      # said on the card, and with the reasons in the figure's row
     return f
 
 
@@ -1712,7 +1715,7 @@ def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
             cl["where"] = "at " + _level_name(x, l1)
             rows.append(x)
         per[c] = cl
-    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1, rows, short=peak_said(on)))
+    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1, rows, test_signal=peak_said(on)))
     if xs:
         top = xs[0]
         per = {c: (_dac_cell(th[(top, None)][c], levels, unverified) if c in th.get((top, None), {}) else dash("no reading"))
@@ -1721,7 +1724,7 @@ def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
         same = all((per.get(c) or {}).get("text") == (low.get(c) or {}).get("text") and (per.get(c) or {}).get("value") is not None
                    for c in ("L", "R"))
         figs.append(_figure("topThdn", f"THD+N at {_level_name(top, l1)}", per, not same, 2, [top],
-                            short=peak_said(th.get((top, None), {}))))
+                            test_signal=peak_said(th.get((top, None), {}))))
     gn = by.get("gainNonlinearity") or {}
     per, rows = {}, []
     for c in ("L", "R"):

@@ -974,7 +974,8 @@
       // (a page of tables: the card's own reason where it gives one, the weaker channel's, never both channels' at length)
       // (each channel's own reason named by its channel where the two differ: never two ranges side by side unnamed)
       const whys = ks.map((k) => [k, (per[k] || {}).why]).filter((x) => x[1]), differ = new Set(whys.map((x) => x[1])).size > 1;
-      const why = p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : differ ? whys.map((x) => (x[0] === 'LR' ? '' : x[0] + ': ') + x[1]) : Array.from(new Set(whys.map((x) => x[1])));
+      const why = (p.kind === 'tables' && f.said && f.said.reason ? [f.said.reason] : differ ? whys.map((x) => (x[0] === 'LR' ? '' : x[0] + ': ') + x[1]) : Array.from(new Set(whys.map((x) => x[1]))))
+        .concat(f.testSignal ? [f.testSignal] : []);      // (a DSD test signal over the peak modulation limit)
       if (compact && p.source === 'analogue') return analogueRow(page, p, f, cols, noFig);
       if (compact) {
         // (a page only a DAC plays: each channel's place under its own figure, its standing and reason in one column, so
