@@ -330,8 +330,8 @@ def _tone(p: _P.Profile, level_db: Optional[float], periods: int, phase_deg: flo
 
 
 def _check3_reject_db(rate: int) -> float:
-    """How far down the reading of check 3 puts what folds into the band: the figures' own rejection up to DSD256, and
-    CHECK3_REJECT_DB above it."""
+    """How far down the readings of checks 3 and 5 put what folds into the band: the figures' own rejection up to
+    DSD256, and CHECK3_REJECT_DB above it."""
     return CHECK3_REJECT_DB if multiple(rate) > CHECK3_FIGURES_TO else _F.REJECT_DB
 
 
@@ -1118,7 +1118,9 @@ def check5_error_waveform(profile, quick: bool = False) -> Outcome:
     for i, L in enumerate(CHECK5_LEVELS_DB):
         x = _tone(p, L, periods)
         r = modulate(x, p.loop, _dither(p, 500 + i))
-        rec, fo = _decimated_record(r.bits, p, periods)
+        # (above DSD256 by the deeper decimator, as check 3: whitening lifts the loop's noise at its zeros to the rest of
+        # the band's, and there what the figures' decimator folds in stands over it)
+        rec, fo = _decimated_record(r.bits, p, periods, _check3_reject_db(p.rate))
         # the record is whole periods: the tone lies on bin `periods` and is taken off there, with the mean; the rest,
         # its harmonics included, is the error (an error of harmonics alone is the most correlated kind [Norsworthy &
         # Rich 1993, §VII]), which is what this check reads for a pattern
