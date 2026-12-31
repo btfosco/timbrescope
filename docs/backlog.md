@@ -1595,13 +1595,17 @@ and feedback are queued in issue #6.
         block by block without what lies over the audio band (the next release, 0.78.0)
   - [ ] DSD512 and DSD1024 (asked 31 December 2026; placed next, ahead of the lines below): the program's own DSD
         test signals and test files at 22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with modulator profiles
-        for both rates. Played through the Mac's own audio output, DSD still travels as DoP: DSD512 where the device
-        offers 1411.2 or 1536 kHz; DSD1024 would need a carrier that devices do not offer
+        for both rates. They reach a DAC as test files that a player plays, and they show in the demo. Through the
+        Mac's own audio output no DSD is played to a real device at any rate (see "Not built" under 0.30.0: devices
+        are listed without DoP), and that stays as it is. Read on 31 December 2026: the quiet loop's design needs
+        another way of solving at these rates; a DSD1024 stream is made in pieces or needs several gigabytes
   - [ ] native DSD sent by the app (asked 31 December 2026; placed after DSD512 and DSD1024): the app sends its DSD
         test signals to the DAC by itself, without DoP. First to a network endpoint, as a sender for ZeeFlow v1, a
         public protocol that carries native DSD up to DSD1024 to a streamer; the endpoint is a host and port that the
-        person enters. Over USB straight from the Mac: whether macOS lets an app do it is looked into first, since
-        its own audio system has no DSD format. A new route that plays to a DAC gets a hookup confirmation of its own
+        person enters. Over USB straight from the Mac: not planned, since macOS's own audio system has no DSD format
+        and an app could send DSD there only by taking the whole USB device away from macOS. A new route that plays
+        to a DAC gets a hookup confirmation of its own. The endpoint cannot report the DAC's volume, mute or sole
+        use, and a network transport is refused today: what the program does instead is decided with those words
   - [ ] the DAC check and the hookup confirmation keyed on the device that is named; later runs show the path
         words of the last check
   - [ ] reports, CSV files and archives without the analyzer's serial number unless it is asked for; safer
@@ -1801,12 +1805,18 @@ and feedback are queued in issue #6.
 - [x] What native DSD covers. Answered 31 December 2026: the app sends the DSD itself, over USB or to a network
       endpoint
 - [ ] DSD512 and DSD1024 (asked 31 December 2026): two questions, each with the answer taken. Which routes until the
-      app sends native DSD itself: test files at both rates, and DoP for DSD512 where the device offers the rate.
-      Which modulators: the two kinds there are, quiet and high-level, at each new rate
+      app sends native DSD itself: test files at both rates, and the demo. Which modulators: the two kinds there
+      are, quiet and high-level, at each new rate; a lower order at DSD1024 if the quiet kind does not run there
+- [ ] DSD as DoP to a real audio device (31 December 2026): refused at every rate since 0.30.0, because the program
+      cannot know that a DAC decodes DoP. Whether a person may state it for their DAC, and after what check, is the
+      owner's to decide. Taken: the refusal stays
 - [x] Native DSD sent by the app: which network endpoint comes first. Settled 31 December 2026: a sender for
-      ZeeFlow v1, the public protocol that the owner's streamer accepts
-- [ ] native DSD sent by the app (31 December 2026): the words of the hookup confirmation for the new route. They
-      are the owner's; a proposal comes with the design
+      ZeeFlow v1, a public protocol
+- [x] Native DSD over USB straight from the Mac. Settled 31 December 2026: not planned (see item 7)
+- [ ] native DSD sent by the app (31 December 2026): the words of the hookup confirmation for the new route; whether
+      a route may play at all where the program cannot read the DAC's volume, mute or sole use (a network transport
+      is refused today); whether the first tone is played at a low level; how the DAC behind the endpoint is named.
+      They are the owner's; a proposal comes with the design
 - [ ] the DSD pattern check (31 December 2026): its rework comes after the review points of item 8, as a release of
       its own (taken); or next, which moves everything after it by about a week
 
