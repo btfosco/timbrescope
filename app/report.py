@@ -25,6 +25,7 @@ from matplotlib.backends.backend_pdf import PdfPages                       # noq
 from matplotlib.font_manager import FontProperties                         # noqa: E402
 
 from . import APP_VERSION                                                  # noqa: E402
+from . import dsdfiles as DF
 from . import terms as TM
 from . import shown as _SH
 from . import engine as E                                                  # noqa: E402
@@ -2154,7 +2155,7 @@ def _check_lines(r: dict, above: bool = True, version: Any = None) -> List[str]:
         else:
             d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or NM.RUN_REASONS.get(cid))
         out.append(f"{d['mark']} {d['word']}: {NM.said_words(text)}")
-    return out
+    return DF.said(out) if DF.played(r) else out
 
 
 # -- a run's pages, as its page in the window: the run line, its flags and notices, the cards, the checks a line each and

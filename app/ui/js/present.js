@@ -295,6 +295,9 @@
   const CK_ANY = '(' + CK_KEYS.map(ckRx).join('|') + ')';
   const ckName = (k) => P.CHECK_NAMES[k] || P.CHECK_NAMES[CK_KEYS.find((x) => x.toLowerCase() === String(k).toLowerCase())] || k;
   P.checkNames = (t) => String(t)
+    // (DSD played from test files, app/dsdfiles.py: its decoding check, kept by its own name, is not said to be of DoP)
+    .replace(/\b[Dd]op(?: (failed|inconclusive|not shown|confirmed|cannot tell|not checked): |: (failed|inconclusive|not shown|confirmed|cannot tell|not checked)\. )(?:DSD decoding(?: failed)?: |(?=The DAC decodes the DSD stream: ))/g,
+      (m, a, b) => 'DSD decoding ' + (a || b) + ': ')
     // (a check kept by its code and its producer's words, "K2 two ranges (t1) not shown: …": by its page name)
     .replace(/(^|[.!✗] |\| )(K\d+)((?: [^:()|]*?)?)( \([^()]*\))? (failed|inconclusive|not shown|confirmed|cannot tell|not checked)(: )/g,
       (m, pre, k, rest, br, w, c) => pre + (P.CHECK_NAMES[(k + rest).trim()] || P.CHECK_NAMES[k] || (k + rest)) + (br || '') + ' ' + w + c)

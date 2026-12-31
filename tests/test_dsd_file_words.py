@@ -1,0 +1,169 @@
+"""A run of DSD test files is not said to be over DoP: the person's player decides how the DSD reaches the DAC. Its words
+differ from those of a run over DoP, and nothing else does: no check counts that did not count before, and a check saved
+by 0.78.0 still counts."""
+import copy
+import json
+import re
+
+import pytest
+
+from conftest import need_native
+
+from app import dacsource as DS
+from app import dsdfiles as DF
+from app import engine as E
+from app import reanalyse as RA
+from app import settings as ST
+from app import shown as SH
+from dac import names as NM
+from tests.test_dac_recipes import SLOW, _native_dir, ctl, digital  # noqa: F401  (the module's fixtures)
+
+DSD = {2822400: "DSD64 (2.8224 MHz)", 5644800: "DSD128 (5.6448 MHz)", 11289600: "DSD256 (11.2896 MHz)",
+       22579200: "DSD512 (22.5792 MHz)", 45158400: "DSD1024 (45.1584 MHz)", 49152000: "DSD1024 (49.152 MHz)"}
+ROUTES = ("Audio device", "Test files")
+FORMATS = [{"format": "PCM", "rate": 48000, "bits": 24}] + [{"format": "DSD", "dsdRate": r} for r in DSD]
+
+
+def words_at_0_78(d):
+    """A run's format words as 0.78.0 wrote them: DSD "over DoP" on either route."""
+    return DSD[d["dsdRate"]] + " over DoP" if d["format"] == "DSD" else DS.format_words(d)
+
+
+def saved_run(settings, fmt, route=None, device="Test files"):
+    """A `dac` run's settings and results as 0.78.0 saved them."""
+    d = {"record": {"l1Dbfs": -0.5, "l2V": 2.0, "transport": "DoP" if fmt.startswith("DSD") else "PCM", "format": fmt},
+         "paths": [{"name": "dop", "word": "not shown", "detail": "DoP: L: decoded, THD+N −93.8 dB.", "figures": {}}],
+         "results": [], "sentence": "", "l1Dbfs": -0.5, "l2V": 2.0, "format": fmt, "device": {"id": device, "name": device}}
+    if route is not None:
+        d["route"] = d["record"]["route"] = route
+    return settings, {"generic": "dac", "summary": "In this run, not checked: DoP decoding.",
+                      "checks": [{"level": "warn", "text": "Dop not shown: DoP: L: decoded, THD+N −93.8 dB."}],
+                      "channels": {"L": {}, "R": {}}, "dac": d}
+
+
+def with_dac(ctl, route, fmt):
+    s = copy.deepcopy(ctl.settings)
+    s["dac"].update(fmt, source=route, device=SLOW)
+    return s
+
+
+@pytest.mark.parametrize("says_route", (True, False))
+def test_no_saved_check_counts_that_did_not_count_before(ctl, says_route):
+    """Every pair of a saved check (as 0.78.0 wrote it) and today's settings, over both routes, PCM and DSD64 to DSD1024:
+    a check counts now only where it counted by the words and the device's id then, and one that says its route counts
+    just as it did, but for DSD1024 on an audio device, which nothing can play."""
+    digital(ctl)
+    every = [(r, f) for r in ROUTES for f in FORMATS]
+    then, now = {}, {}
+    for i, (route, fmt) in enumerate(every):
+        made = with_dac(ctl, route, fmt)
+        dev = ctl._dac_device_id(made)
+        s, res = saved_run(made, words_at_0_78(fmt), route if says_route else None, dev)
+        rid = ctl.session.add_run("dac", s, E.Raw("dac", 192000, {}), res, None)["id"]
+        with ctl.lock:
+            got = ctl._dac_run_read(ctl.session, rid)
+            for j, (route2, fmt2) in enumerate(every):
+                today = with_dac(ctl, route2, fmt2)
+                then[i, j] = ((dev, words_at_0_78(fmt), ctl._dac_key(made)[2])
+                              == (ctl._dac_device_id(today), words_at_0_78(fmt2), ctl._dac_key(today)[2]))
+                now[i, j] = got is not None and got[2] == ctl._dac_key(today)
+    assert not [k for k in now if now[k] and not then[k]]
+    lost = {(every[i][0], every[i][1].get("dsdRate")) for (i, j) in then if then[i, j] and not now[i, j]}
+    fast = {("Audio device", r) for r in DSD if r > 30e6}
+    assert lost == (fast if says_route else fast | {("Test files", r) for r in DSD})
+    assert sum(then.values()) == len(every)
+
+
+def test_a_check_of_0_78_0_on_file_playback_counts_and_compares_as_today(ctl):
+    digital(ctl, source="Test files", format="DSD", dsdRate=5644800)
+    s, res = saved_run(ctl.settings, "DSD128 (5.6448 MHz) over DoP", "Test files", ctl._dac_device_id(ctl.settings))
+    rid = ctl.session.add_run("dac", s, E.Raw("dac", 192000, {}), copy.deepcopy(res), None)["id"]
+    with ctl.lock:
+        assert ctl._dac_last()[0] == rid and ctl._dac_not_checked("thd", ctl.settings) is None
+    rec = ctl.session.run_record(rid)["results"]
+    assert rec["dac"]["format"] == rec["dac"]["record"]["format"] == "DSD128 (5.6448 MHz)"
+    assert rec["dac"]["record"]["transport"] == "The player's choice" and "DoP" not in json.dumps(rec)
+    text, detail = rec["checks"][0]["text"], rec["dac"]["paths"][0]["detail"]
+    assert text == "Dop not shown: " + detail == "Dop not shown: DSD decoding: L: decoded, THD+N −93.8 dB."   # (one check still)
+    assert DF.said(text) == SH.check_names(text) == "DSD decoding not shown: L: decoded, THD+N −93.8 dB."
+    on_disk = (ctl.session.path / "runs" / f"{rid}.json").read_text(encoding="utf-8")
+    assert "DSD128 (5.6448 MHz) over DoP" in on_disk              # what was saved stays
+    made_now = DF.today(copy.deepcopy(res))
+    assert RA.as_read(made_now) == RA.as_read(rec)                # no word reads as a figure that moved
+
+
+def test_a_run_over_dop_and_one_of_pcm_keep_every_word(ctl):
+    for route, fmt in (("Audio device", "DSD64 (2.8224 MHz) over DoP"), ("Audio device", "PCM 48 kHz 24-bit"),
+                       ("Test files", "PCM 48 kHz 24-bit")):
+        _, res = saved_run({}, fmt, route)
+        assert DF.today(copy.deepcopy(res)) == res and not (fmt.startswith("DSD") and DF.played(res))
+    assert DF.run_format("DSD64 (2.8224 MHz) over DoP", None) == "DSD64 (2.8224 MHz) over DoP"
+
+
+def test_format_words_and_the_folders_of_a_set():
+    d = dict(ST.defaults()["dac"], format="DSD", dsdRate=2822400, source="Audio device")
+    assert DS.format_words(d) == "DSD64 (2.8224 MHz) over DoP"
+    assert DS.format_words(dict(d, source="Test files")) == "DSD64 (2.8224 MHz)"
+    assert DS.format_words(dict(d, dsdRate=45158400)) == "DSD1024 (45.1584 MHz)"           # never sent over DoP
+    # today's name first, the only one written; then the one of 0.78.0 and before, read alone
+    assert DS.files_folders(d) == ["DAC test files, DSD64 (2.8224 MHz)", "DAC test files, DSD64 (2.8224 MHz) over DoP"]
+    assert DS.files_folders(dict(d, format="PCM", rate=48000, bits=24)) == ["DAC test files, PCM 48 kHz 24-bit"]
+
+
+def _strings(v):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from _strings(x)
+    elif isinstance(v, (list, tuple)):
+        for x in v:
+            yield from _strings(x)
+
+
+def test_no_word_of_the_checks_names_dop_in_a_file_run():
+    """Every sentence the checks' registry holds for the checks a DSD run makes."""
+    held = [t for t in _strings([v for k, v in vars(NM).items() if not k.startswith("__") and isinstance(v, (dict, list, tuple))])
+            if "DoP" in t]
+    assert len(held) >= 8
+    assert not [DF.said(t) for t in held if re.search(r"DoP|Dop ", DF.said(t))]
+
+
+def test_a_readings_own_name_stays_in_the_result_and_is_reworded_where_shown():
+    res = saved_run({}, "DSD64 (2.8224 MHz) over DoP", "Test files")[1]
+    label = "DoP lock: the decoded tone's THD+N"               # (a limit finds the reading by this name)
+    res["dac"]["results"] = [{"readings": [{"key": "dopLock", "label": label, "reason": "DoP: L: none"}]}]
+    kept = DF.today(res)["dac"]["results"][0]["readings"][0]
+    assert kept["label"] == label and kept["reason"] == "DSD decoding: L: none"
+    assert DF.said(kept)["label"] == "DSD lock: the decoded tone's THD+N"
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_while_a_dsd_signal_is_made_the_progress_line_says_so_and_which(tmp_path, monkeypatch, route):
+    """Rendering a part takes up to minutes at DSD1024; nothing plays meanwhile, and the line says what is made."""
+    from dac.sim.presets import DEMO_DACS
+    from qa403.analyzer import QA403
+    from qa403.fake import FakeAnalyzer
+    need_native("the compiled modulator loop")
+    every = DS.plans
+    monkeypatch.setattr(DS, "plans", lambda *a, **k: [p for p in every(*a, **k) if p.name in ("dsd:t0", "dsd:t20")])
+    s = ST.defaults()
+    s["dac"].update(format="DSD", source=route, device="sim-dsd", acquisitionS=0.3)
+    s["noise"]["mains"] = 50
+    qa = QA403(FakeAnalyzer(realtime=False, seed=5), sample_rate=192000, settle_s=0.02, relock_s=0.0)
+    qa.connect()
+    said = []
+    player = DS.demo_player(tmp_path / "files", next(m for d, m in DEMO_DACS if d.id == "sim-dsd")(), qa=qa)
+    ctx = E.Ctx(qa=qa, settings=s, progress=lambda k, n, words: said.append(words),
+                pause=lambda words, details: player(details["number"]))
+    ctx.dac_state_dir, ctx.dac_files_dir = tmp_path / "state", tmp_path / "files"
+    raw = DS.acquire(ctx, "thd")
+    making = [w for w in said if w.startswith("Making the test signal")]
+    tones = ["Tone at 0 dB SA-CD", "Tone at −20 dB SA-CD"]
+    if route == "Test files":
+        assert making == [f"Making the test signal {i + 1} of 2: {t}" for i, t in enumerate(tones)]
+        assert said[:2] == making and raw.meta["format"] == "DSD64 (2.8224 MHz)"          # both before a file plays
+    else:
+        assert making == [f"Making the test signal: {t}" for t in tones]
+        assert said.index(making[0]) < next(i for i, w in enumerate(said) if w.startswith("Playing dsd:t0"))
+        assert raw.meta["format"] == "DSD64 (2.8224 MHz) over DoP"

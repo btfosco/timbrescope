@@ -108,8 +108,12 @@ def _run_line(m: "re.Match") -> str:
     return "In this run, " + "; ".join(parts) + "."
 
 
+# (DSD played from test files, app/dsdfiles.py: its decoding check, kept by its own name, is not said to be of DoP)
+_CN0 = js(r"\b[Dd]op" + "(?: " + _WORDS + ": |: " + _WORDS + r"\. )(?:DSD decoding(?: failed)?: |(?=The DAC decodes the DSD stream: ))")
+
+
 def check_names(text: Any) -> str:
-    t = str(text)
+    t = _CN0.sub(lambda m: "DSD decoding " + (m.group(1) or m.group(2)) + ": ", str(text))
     t = _CN1.sub(lambda m: m.group(1) + (CHECK_NAMES.get((m.group(2) + m.group(3)).strip()) or CHECK_NAMES.get(m.group(2))
                                           or (m.group(2) + m.group(3))) + (m.group(4) or "") + " " + m.group(5) + m.group(6), t)
     t = _CN2.sub(_run_line, t)

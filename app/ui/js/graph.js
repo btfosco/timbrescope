@@ -3074,7 +3074,7 @@
       const named = (QA.GENERIC_VIEW_MAP[page] || {})[settingView(page, QA.settings()[page])];
       if (page === 'dac' && named === 'checks') {
         const paths = ((gen.dac || {}).paths || []).filter((p) => p && typeof p === 'object');
-        return paths.length ? 'The path checks: ' + paths.map((p) => QA.dacPathLabel(p.name) + ', ' + (QA.DAC_PATH_WORDS.indexOf(p.word) >= 0 ? p.word : 'without one of its four words')).join('; ') + '.'
+        return paths.length ? 'The path checks: ' + paths.map((p) => QA.dacPathLabel(p.name, gen) + ', ' + (QA.DAC_PATH_WORDS.indexOf(p.word) >= 0 ? p.word : 'without one of its four words')).join('; ') + '.'
           : 'No path checks in this run.';
       }
       // (each view by the name its selector gives it, or its own title in the page's words: never a level's code)

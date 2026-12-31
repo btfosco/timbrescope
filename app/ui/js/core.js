@@ -642,12 +642,13 @@ window.QA = (() => {
     return null;
   };
   // A format as the app names it (app.dacsource.format_words): "PCM 48 kHz 24-bit", "DSD64 (2.8224 MHz) over DoP"
-  // [DoP 1.1 §2]
+  // [DoP 1.1 §2], and for test files, whose player decides how the DSD travels, and for DSD1024, never sent over DoP, "DSD64 (2.8224 MHz)"
+  QA.DOP_MOST_HZ = 1536000;                          // the highest PCM rate that DoP is sent at (dac/sink/base.py DOP_CARRIER_MAX_HZ)
   QA.dacFormat = (d) => {
     if (!d) return '';
     if (d.format === 'DSD') {
       const rate = +d.dsdRate, base = rate % 44100 === 0 ? 44100 : 48000;
-      return 'DSD' + Math.floor(rate / base) + ' (' + String(+(rate / 1e6).toFixed(4)) + ' MHz) over ' + (d.transport || 'DoP');
+      return 'DSD' + Math.floor(rate / base) + ' (' + String(+(rate / 1e6).toFixed(4)) + ' MHz)' + (d.source === 'Test files' || rate / 16 > QA.DOP_MOST_HZ ? '' : ' over ' + (d.transport || 'DoP'));
     }
     return 'PCM ' + String(+(+d.rate / 1000).toFixed(1)) + ' kHz ' + (+d.bits) + '-bit';
   };

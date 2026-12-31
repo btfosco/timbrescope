@@ -67,6 +67,7 @@ from dac import thresholds as _T
 from dac.clock import blocks as _B
 from dac.clock import fit as _FIT
 from dac.errors import Refused
+from . import dsdfiles as DF
 from . import terms as TM
 
 __all__ = ["analyse", "PROCEDURES", "HEADLINES", "NEVER_GATED", "RECORD_ITEMS", "CACHE_PARTS", "clear_cache"]
@@ -1129,19 +1130,7 @@ def said_of_files(v: Any) -> Any:
     """The words of a run through a converting player (strings, in lists and dicts too): a rate they call the DAC's is
     the files', the DAC's own not known there. What holds no such words comes back as it is, the same object; a person's
     own words (app.terms.Typed) are left."""
-    if isinstance(v, str):
-        return v if "the DAC's rate" not in v or TM.is_typed(v) else v.replace("the DAC's rate", "the file's rate")
-    if isinstance(v, dict):
-        new = {k: said_of_files(x) for k, x in v.items()}
-        if all(new[k] is x for k, x in v.items()):
-            return v
-        out = copy.copy(v)
-        out.update(new)
-        return out
-    if type(v) in (list, tuple):
-        new = [said_of_files(x) for x in v]
-        return v if all(a is b for a, b in zip(new, v)) else type(v)(new)
-    return v
+    return DF.reworded(v, lambda t: t.replace("the DAC's rate", "the file's rate"))
 
 
 def _as_converted(res: _M.Result) -> _M.Result:
@@ -1431,11 +1420,12 @@ def _system_words() -> str:
 def _format_fields(raw: Any, dac: Dict[str, Any], parts: Dict[str, _M.Part]) -> Dict[str, Any]:
     specs = [p.spec for p in parts.values()]
     dsd = any(sp.fmt == "dsd" for sp in specs) or str(dac.get("format", "")).upper() == "DSD"
-    out: Dict[str, Any] = {"format": raw.meta.get("format") or ("DSD" if dsd else "PCM")}
+    route = raw.meta.get("route")
+    out: Dict[str, Any] = {"format": DF.run_format(raw.meta.get("format"), route) or ("DSD" if dsd else "PCM")}
     if dsd:
         rates = sorted({int(sp.rate) for sp in specs if sp.fmt == "dsd"})
         out.update(rate=None, bits=None, dsdRate=rates[0] if len(rates) == 1 else (rates or dac.get("dsdRate")),
-                   transport=dac.get("transport") or "DoP")
+                   transport=DF.PLAYER_SENDS if route == DF.ROUTE else dac.get("transport") or "DoP")
     else:
         rates = sorted({int(sp.rate) for sp in specs if sp.fmt == "pcm"})
         bits = sorted({int(sp.bits) for sp in specs if sp.fmt == "pcm" and sp.kind != "lowlevel-dithered"})
@@ -2882,7 +2872,7 @@ def analyse(raw: Any, s: dict) -> dict:
         for v in RESPONSE_MARKED:
             if v in views:
                 views[v]["marks"] = _response_marks(record[RESPONSE_RECORD])
-    return {
+    return DF.today({
         "generic": "dac",
         "summary": _summary(results, headline, sentence, repeat, paths_words),
         "checks": checks,
@@ -2895,4 +2885,4 @@ def analyse(raw: Any, s: dict) -> dict:
                                                             "fromPart", "label")},
                 "sentence": sentence, "pathsWords": paths_words, "headline": headline, "repeat": _plain(repeat),
                 "channelBounds": bounds, "l1Dbfs": _num(l1_out), "l2V": _num(l2_out), "gated": gated},
-    }
+    })

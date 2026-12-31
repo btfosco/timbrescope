@@ -54,6 +54,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from dac import standing as S
 from dac import text as T
 
+from . import dsdfiles as DF
 from . import figs as FG
 from . import terms as TM
 from . import words as W
@@ -1947,9 +1948,10 @@ def report_section(res: dict, pair: bool = False) -> List[dict]:
     """Blocks app.report can lay out, each {"title", "rows", "notes"}: rows are readings rows ([label, L, R], as
     report._reading_rows_drawn draws them, a row with nothing under R spanning both columns), notes plain sentences
     (each reading's band, weighting, detector, notch and reference, its standing's sentence, the path sentence)."""
-    return [dict({"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"])},
-                 **({"once": list(b.get("once") or [])} if pair else {}))
-            for b in _sections(res, pair) if b["rows"]]
+    out = [dict({"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"])},
+                **({"once": list(b.get("once") or [])} if pair else {}))
+           for b in _sections(res, pair) if b["rows"]]
+    return DF.said(out) if DF.played(res) else out     # (here, not in _sections: a limit finds its reading by the rows there)
 
 
 def _csv_num(v: Any) -> str:
@@ -1970,6 +1972,11 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = 
     page (app.runpage.page): every word in its page's words (a reading's name, reason, standing, departures and notes, a
     series' label), its checks as the page lists them with their evidence; the procedure, key and channel stay the ids
     a program finds a reading by, and every number is as it was."""
+    out = _csv_rows(res, stimulus, view)
+    return DF.said(out) if DF.played(res) else out
+
+
+def _csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = None) -> List[List[str]]:
     from dac.meas import aes17 as A17
     from app import present as PR
     pg = (view or {}).get("page")

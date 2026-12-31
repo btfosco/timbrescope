@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from dac import names as NM
 
 from . import dacviews as DV
+from . import dsdfiles as DF
 from . import figs as FG
 from . import limits as LM
 from . import lost as LO
@@ -186,6 +187,8 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
     try:
         if dac:
             out = _reach_named(out, res)
+            if DF.played(res):                         # (DSD from test files: no word names DoP, which their player may not use)
+                out = DF.said(out)
         return _public(out)
     finally:
         _TYPED_NOW.reset(token)

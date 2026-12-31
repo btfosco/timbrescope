@@ -29,6 +29,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 import numpy as np
 
 from . import canned
+from . import dsdfiles as DF
 from . import jsonin
 from . import recipes as RC
 from . import settings as ST
@@ -1183,10 +1184,13 @@ class Session:
 
     def run_record(self, rid: str) -> dict:
         """A run's record as today's program reads it: settings keys renamed since the version that kept it under their
-        new names (settings.renamed_keys); the file itself is never rewritten for it."""
+        new names (settings.renamed_keys), a run of DSD test files without the DoP wording of versions before 0.79.0
+        (app.dsdfiles.today); the file itself is never rewritten for it."""
         rec = self._stored_record(rid)
         if isinstance(rec, dict) and isinstance(rec.get("settings"), dict):
             rec["settings"] = ST.renamed_keys(rec["settings"])
+        if isinstance(rec, dict):
+            DF.today(rec.get("results"))
         return rec
 
     def of_sequence(self, record: Optional[dict]) -> bool:

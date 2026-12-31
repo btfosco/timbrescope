@@ -6599,16 +6599,20 @@ class Controller:
             return []
         from . import dacsource as DS
         try:
-            listed = ST.dac_formats(DS.dac_settings(self.settings).get("formats") or "")
+            page = DS.dac_settings(self.settings)
+            listed = ST.dac_formats(page.get("formats") or "")
         except ValueError as e:
             raise ApiError(400, "invalid_setting", f"dac.formats: {e}", group="dac", key="formats") from None
+        # (a step that plays test files leaves how the DSD travels to their player: the round's words then name no DoP)
+        plays = [((st.get("settings") or {}).get("dac") or {}).get("source") or page.get("source") for st in clean.get("steps") or []]
+        source = "Test files" if "Test files" in plays else page.get("source")
         out = []
         for f in listed:
             if kind is not True and f["fmt"] != str(kind).lower():
                 continue
-            d = ({"format": "DSD", "dsdRate": int(f["dsdRate"]), "transport": "DoP"} if f["fmt"] == "dsd"
+            d = ({"format": "DSD", "dsdRate": int(f["dsdRate"]), "source": source} if f["fmt"] == "dsd"
                  else {"format": "PCM", "rate": int(f["rate"]), "bits": int(f["bits"])})
-            out.append({"dac": {k: v for k, v in d.items() if k != "transport"}, "words": DS.format_words(d)})
+            out.append({"dac": {k: v for k, v in d.items() if k != "source"}, "words": DS.format_words(d)})
         return out
 
     @staticmethod
@@ -11810,9 +11814,10 @@ class Controller:
             ctx.dac_files_dir = self._dac_dir(self.DAC_FILES)
             ctx.dac_cache_dir = self._dac_dir(self.DAC_CACHE)
             # [design 4.3]: the sets written for a player the test-file route takes its files from where one holds the
-            # whole run (app.dacsource._exported_set): the last written, then the project's default for this format
+            # whole run (app.dacsource._exported_set): the last written, then the project's default for this format, and
+            # under the name it had before 0.79.0 (only read)
             ctx.dac_export_dirs = [getattr(self, "_dac_exported", None)] + (
-                [self.session.path / "recordings" / f"DAC test files, {DS.format_words(d)}"] if self.session is not None else [])
+                [self.session.path / "recordings" / n for n in DS.files_folders(d)] if self.session is not None else [])
             # the lock the hookup is withdrawn (and a job stopped) under: the runner's last check of the stop and the
             # DAC feed's start are taken under it, so no feed starts after a withdrawal has returned
             ctx.play_gate = self.lock
@@ -12118,14 +12123,14 @@ class Controller:
             raise ApiError(400, "bad_measurement", f"No DAC measurement {bad[0]!r}: " + ", ".join(allowed) + ".")
         with self.lock:
             s = copy.deepcopy(self.settings)
-            d = DS.dac_settings(s)
+            d = dict(DS.dac_settings(s), source="Test files")       # (what is written is test files, whatever plays now)
             if path is not None and not (isinstance(path, str) and not path.strip()):
                 # a whole path, as every other path the API takes: a relative one would land in the app's own folder
                 folder = self._full_path(path.strip() if isinstance(path, str) else path, "bad_path",
                                          "the folder to write the test files into")
             else:
                 sess = self._need_project("write test files")
-                folder = sess.path / "recordings" / f"DAC test files, {DS.format_words(d)}"
+                folder = sess.path / "recordings" / DS.files_folders(d)[0]
             levels = self._dac_levels(s) or {}
             cache = self._dac_dir(self.DAC_CACHE)
         # the parts as a run plays them (acquire's rule): dithered at the DAC's input word length in force

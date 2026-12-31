@@ -55,11 +55,13 @@ from dac import thresholds as _T
 from dac.errors import NotBuilt, OpenRefused, Refused
 from dac import run as _RUN
 from dac.run import Plan
+from dac.sink.base import DOP_CARRIER_MAX_HZ
 from dac.signals import exact as _EX
 from dac.signals import tones as _TN
 from qa403.acquisitions import acquiring, lossy, recount, replaced
 
 from . import engine as E
+from . import dsdfiles as DF
 from . import settings as ST
 
 __all__ = ["acquire", "plans", "plan_notes", "sink_for", "sink_from_settings", "demo_player", "dac_settings",
@@ -688,14 +690,24 @@ def _title(meas: str) -> str:
 
 
 def format_words(d: Dict[str, Any]) -> str:
-    """'PCM 48 kHz 24-bit' or 'DSD64 (2.8224 MHz) over DoP'."""
+    """'PCM 48 kHz 24-bit', 'DSD64 (2.8224 MHz) over DoP', or 'DSD64 (2.8224 MHz)' for test files, whose player decides
+    how the DSD reaches the DAC, and for DSD1024, which is never sent over DoP."""
     if d.get("format") == "DSD":
         rate = int(d["dsdRate"])
         base = 44100 if rate % 44100 == 0 else 48000
         mhz = f"{rate / 1e6:.4f}".rstrip("0").rstrip(".")
-        return f"DSD{rate // base} ({mhz} MHz) over {d.get('transport') or 'DoP'}"
+        return (f"DSD{rate // base} ({mhz} MHz)"
+                + ("" if d.get("source") == "Test files" or rate / 16 > DOP_CARRIER_MAX_HZ else f" over {d.get('transport') or 'DoP'}"))
     khz = f"{int(d['rate']) / 1000.0:.1f}".rstrip("0").rstrip(".")
     return f"PCM {khz} kHz {int(d['bits'])}-bit"
+
+
+def files_folders(d: Dict[str, Any]) -> List[str]:
+    """The names, in a project's recordings, of the folder its test files for this format are written to: today's, the
+    only one written, then for DSD the one of versions before 0.79.0 ("... over DoP"), where a set written then is still
+    found."""
+    now = format_words(dict(d, source="Test files"))
+    return [f"DAC test files, {w}" for w in ([now, now + DF.OVER_DOP] if d.get("format") == "DSD" else [now])]
 
 
 def _nm(x: float) -> str:
@@ -2335,6 +2347,8 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
         # it plays, not only in the first (the runner's own "Playing ..." would otherwise replace it as the stream
         # starts)
         dc = dc_words.get(ps[at[0]].name) if at[0] < len(ps) else None
+        if words == _RUN.MAKING_WORDS and at[0] < len(ps):
+            words = f"{words}: {part_words(ps[at[0]].name)}"
         ctx.progress(at[0], len(ps), f"{words.rstrip('.')}. {dc}" if dc else words)
     out: List[Tuple[Plan, _M.Part]] = []
     stab0: Optional[float] = None    # the first stab reading's first frame, on the stream's count
@@ -2347,8 +2361,6 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
     rate = float(_request(d, str(d.get("device") or "")).device_rate)
     block = 2048.0 / float(ctx.qa.sample_rate) * rate      # one record block of the analyzer's, in stream frames
     try:
-        if words == _RUN.MAKING_WORDS and at[0] < len(ps):
-            words = f"{words}: {part_words(ps[at[0]].name)}"
         # inside the try: whatever the read-back raises, a stream opened here is stopped and closed [design 4.1]
         device = getattr(stream, "device", None)
         meta["device"] = device.to_json() if device is not None else None
@@ -2674,6 +2686,16 @@ def _let_go(out: List[Any]) -> None:
         out[i] = (out[i][0], _RUN.let_bits_go(sents[i]))
 
 
+def _making(ctx: Any, ps: Sequence[Plan]) -> Callable[[Plan], None]:
+    """Told of each DSD part of a set before its stream is rendered (up to minutes at DSD1024), the run's progress line
+    says which signal is being made: nothing plays yet."""
+    def told(plan: Plan) -> None:
+        if plan.spec.fmt == "dsd":
+            ctx.check()
+            ctx.progress(0, len(ps), f"{_RUN.MAKING_WORDS} {list(ps).index(plan) + 1} of {len(ps)}: {part_words(plan.name)}")
+    return told
+
+
 def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                  relay: Optional[float] = None, making: Optional[Callable[[Plan], None]] = None) -> Tuple[Any, List[Tuple[Any, Any]]]:
     """Each plan written as a numbered file with its header (dac.sink.files: a FileSink stream's play); the files hold
@@ -2686,16 +2708,6 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
     fmt = files_fmt(d)
     settle = files_settle_s(d)
     weak = files_weak_pilots(d)
-def _making(ctx: Any, ps: Sequence[Plan]) -> Callable[[Plan], None]:
-    """Told of each DSD part of a set before its stream is rendered (up to minutes at DSD1024), the run's progress line
-    says which signal is being made: nothing plays yet."""
-    def told(plan: Plan) -> None:
-        if plan.spec.fmt == "dsd":
-            ctx.check()
-            ctx.progress(0, len(ps), f"{_RUN.MAKING_WORDS} {list(ps).index(plan) + 1} of {len(ps)}: {part_words(plan.name)}")
-    return told
-
-
     capture = int(d.get("capture") or _T.CAPTURE_RATE_DEFAULT)
     out = []
     with folder_lock(folder):                  # no other writer of this folder between its check and the last file
@@ -2706,6 +2718,8 @@ def _making(ctx: Any, ps: Sequence[Plan]) -> Callable[[Plan], None]:
         sink = FileSink(folder, fmt=fmt, replace=True, _earlier=earlier, aside=True)
         try:
             for plan in ps:
+                if making is not None:
+                    making(plan)
                 sent = _sent_of(plan, cache_dir)
                 if plan.spec.fmt == "dsd":
                     feed = BitsFeed(sent)
@@ -2718,8 +2732,6 @@ def _making(ctx: Any, ps: Sequence[Plan]) -> Callable[[Plan], None]:
                                                            and weak_tone(sent, plan.seconds, capture)),
                                     settle_s=0.0 if plan.spec.fmt == "dsd" else settle,
                                     relay_s=relay_s(None) if relay is None else relay)
-                if making is not None:
-                    making(plan)
                 out.append((entry, sent))
                 _let_go(out)
         except BaseException:
@@ -2771,6 +2783,8 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
                 continue
             if e is None or e.container != (fmt if dsd else "wav"):
                 break
+            if dsd and making is not None:
+                making(plan)
             if dsd:                      # rendered for the reading the file was written for (any ranges it took)
                 sent, ranges = next(((st, r) for st, r in ((dsd_stream(plan.spec, e.seconds, r, cache_dir=cache_dir), r)
                                                            for r in dict.fromkeys((plan.ranges, "two")))
@@ -2783,8 +2797,6 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             wait = 0.0 if dsd or _plays_once(sent) else settle
             if abs(float(getattr(e, "settle_s", 0.0) or 0.0) - wait) > 1e-9:
                 break
-            if dsd and making is not None:
-                making(plan)
             if sent is None:
                 break                    # (not the same signal: the run writes its own set)
             need = play_seconds(plan.seconds, sent, plan.ranges, wait, relay_s(None) if relay is None else relay)
