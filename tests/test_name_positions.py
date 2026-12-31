@@ -32,7 +32,9 @@ and Reset", as the button Defaults became Reset; the new title and its (i) hold 
 by the owner's rules for the window's text: the Guide's "Suspect runs" is "Runs with caveats", the words a run's card has; the
 readout sheet's "Not read, and why" is "Not measured", and the box "Search the guide" is "Search the Guide"; each new name holds its place in the table. Six names left it,
 the headings "Runs", "Files", "Figures and verdicts", "Graphs", "Graphs of a run with several tones" and "Look" of the report
-sheet: each is now the label of its row, in the same words.)"""
+sheet: each is now the label of its row, in the same words.) (0.79.0, by the owner's rule that the same thing is said the
+same way everywhere: the Guide's "DoP decoding" is "DSD decoding", the check's one name on both routes; the new title holds
+its place in the table.)"""
 from __future__ import annotations
 
 import json

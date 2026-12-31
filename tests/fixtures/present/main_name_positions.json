@@ -184,7 +184,7 @@
 "help topic check_continuity: Stream continuity",
 "help topic check_deemphasis: De-emphasis",
 "help topic check_dither: Word-length reduction",
-"help topic check_dop: DoP decoding",
+"help topic check_dop: DSD decoding",
 "help topic check_drive: Level reached at each output",
 "help topic check_dsdlock: DSD locks and stays locked",
 "help topic check_dsdprofile: DSD modulator behaves",

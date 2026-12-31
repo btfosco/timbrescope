@@ -79,7 +79,9 @@ words_wa_xtalk: the same value, to its rounding; no flag and no number of main's
 present/check_dc_dsd and words_ws_dac, whose DoP reason says "The decoded tone has more noise than the DSD stream
 itself" (was "noise and distortion stand over") and whose full scale is the one "used by the DoP check", and
 words_ws_tvl, whose DSD records "could not see a slip of one DoP frame" (was "a one-sample slip"); no flag and no number
-moved.)"""
+moved.) (Changed on purpose in 0.79.0, one name for one check: 3 CSV hashes move by words alone, the DSD runs
+present/check_dc_dsd, words_ws_dac and words_ws_thd, where "DoP decoding" is "DSD decoding", "DoP lock" is "DSD lock" and the
+check's own text begins with its name; no flag and no number moved.)"""
 from __future__ import annotations
 
 import json
