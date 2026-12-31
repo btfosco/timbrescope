@@ -1299,10 +1299,11 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     # the project's DSD runs at other rates [design 10.3 S10]: each rate by its name, its figures by theirs, a channel
     # each (the whole readings stay in the record and the CSV)
     def by_rate(v: Any) -> Optional[str]:
+        from dac.meas.dsd import _rate_words
         out = []
         for rate, figs in (v.items() if isinstance(v, dict) else []):
             hz = _finite(rate)
-            name = (f"DSD{int(round(hz / 44100.0))} ({T.num(hz / 1e6, 'MHz', n=5)})" if hz else str(rate))
+            name = _rate_words(int(round(hz))) if hz else str(rate)      # (as the table across the DSD rates has it)
             got = []
             for k, x in (figs.items() if isinstance(figs, dict) else []):
                 if k == "readings" or not isinstance(x, dict):

@@ -138,6 +138,7 @@ DSD_FILTER_ORDER = 5           # the DSD path's own low-pass: 30 dB per octave [
 DOP_CUT_FROM = 0.75            # the DSD decimation's cut falls from this fraction of half the carrier rate to nothing
 DOP_WORD_BITS = _T.DOP_WORD_BITS   # a DoP word: an 8-bit marker over 16 DSD bits [DoP 1.1 §2; design 4.4]
 DOP_PAD_WORDS = 256            # DoP words decoded beyond each side of a fetch (the low-pass's reach; > 32 for lock)
+DOP_PAD_TO_HZ = 768000         # up to this carrier (DSD256's); above it as many times more as keep it as long in time
 CHANNELS = ("L", "R")
 _NP_PER_DB = math.log(10.0) / 20.0
 
@@ -927,6 +928,11 @@ def _decode_dsd(dsd: Dict[str, Any], x: np.ndarray, rate: int) -> np.ndarray:
     return np.fft.irfft(spec, len(x), axis=0)[::_dop.BITS_PER_WORD]
 
 
+def _dop_pad(rate: int) -> int:
+    """Words decoded beyond each side of a fetch at the carrier `rate`: DOP_PAD_WORDS up to DOP_PAD_TO_HZ."""
+    return max(DOP_PAD_WORDS * -(-int(rate) // DOP_PAD_TO_HZ), _T.DOP_LOCK_MARKERS + 1)
+
+
 class _DopDecoder:
     """A DoP stream as a DAC that accepts DoP plays it: frames(a, n) gives, per carrier frame, the decoded DSD while
     the receiver is locked and the word itself as PCM while it is not, in units of the stream's word (floats)."""
@@ -937,7 +943,7 @@ class _DopDecoder:
         self.__name__ = "dop decoder"
 
     def __call__(self, a: int, n: int) -> np.ndarray:
-        pad = max(DOP_PAD_WORDS, _T.DOP_LOCK_MARKERS + 1)
+        pad = _dop_pad(self.rate)
         w0, m = a - pad, n + 2 * pad
         raw = np.zeros((m, 2), dtype=np.int64)
         lo = max(w0, 0)
@@ -973,7 +979,7 @@ class _BitsDecoder:
         self.dac, self.bits_of, self.rate, self.samples = dac, bits_of, int(rate), samples
 
     def __call__(self, a: int, n: int) -> np.ndarray:
-        pad, k = max(DOP_PAD_WORDS, _T.DOP_LOCK_MARKERS + 1), _dop.BITS_PER_WORD
+        pad, k = _dop_pad(self.rate), _dop.BITS_PER_WORD
         s0, s1 = (a - pad) * k, (a + n + pad) * k
         lo, hi = max(s0, 0), s1 if self.samples is None else min(s1, int(self.samples))
         x = np.zeros((s1 - s0, 2))

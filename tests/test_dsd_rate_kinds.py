@@ -181,3 +181,13 @@ def test_a_dop_feed_is_never_taken_for_a_files_and_the_other_way_round(tmp_path)
             s.play(feed)
         with pytest.raises(ValueError, match="opened for"):
             s.play(array_feed(np.zeros((8, 2), np.int32), 24))
+
+
+def test_the_simulated_receiver_reads_as_far_beyond_a_fetch_in_time_at_every_carrier():
+    """What it decodes beyond each side of a fetch covers its low-pass, whose reach is a time: up to DSD256's carriers
+    256 words, above them more, so a play cut into fetches is the play in one."""
+    from dac.sim import dac as SD
+    for rate in (176400, 192000, 352800, 384000, 705600, 768000):
+        assert SD._dop_pad(rate) == SD.DOP_PAD_WORDS == 256
+    assert [SD._dop_pad(r) for r in (1411200, 1536000, 2822400, 3072000)] == [512, 512, 1024, 1024]
+    assert all(SD._dop_pad(r) / r >= 256 / 768000 for r in (1411200, 1536000, 2822400, 3072000))

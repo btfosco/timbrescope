@@ -614,6 +614,18 @@ def test_a_dsd_rate_row_keeps_a_stored_bound_s_sign():
     assert "> −37.8 dB SA-CD (L), > −37.7 dB SA-CD (R)" in row[1], row
 
 
+@pytest.mark.parametrize("rate, name", [(2822400, "DSD64 (2.8224 MHz)"), (3072000, "DSD64 (3.072 MHz)"),
+                                        (12288000, "DSD256 (12.288 MHz)"), (24576000, "DSD512 (24.576 MHz)"),
+                                        (49152000, "DSD1024 (49.152 MHz)")])
+def test_a_dsd_rate_has_the_name_it_has_in_the_table_across_rates(rate, name):
+    from dac.meas.dsd import _rate_words
+    r = rec("dc_oob_dsd")
+    record = r["results"]["dac"]["record"]
+    record["dsdRateFigures"] = {str(rate): next(iter(record["dsdRateFigures"].values()))}
+    row = next(x for s in pres("dc_oob_dsd", r)["record"] for x in s["rows"] if x[0] == "Figures at each DSD rate")
+    assert row[1].startswith(name + ", ") and name == _rate_words(rate), row
+
+
 def test_the_stream_s_own_is_named_by_the_band_it_was_read_over():
     names = {f["id"]: f["name"] for f in pres("dc_oob_dsd")["figures"]}
     assert names["ultra40to100kSent"] == "The stream's own, 40 kHz to 86.4 kHz", names
