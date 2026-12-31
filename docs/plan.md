@@ -1,6 +1,6 @@
 # Plan and timeline
 
-Last updated: 31 December 2026, at version 0.77.0.
+Last updated: 31 December 2026, at version 0.78.0.
 
 This page says what is planned, in which order, and roughly when. [backlog.md](backlog.md) holds the detail of
 every open item; this page holds the order and the dates. The maintainer brings it up to date with every commit to
@@ -14,7 +14,6 @@ when it goes out, so a number here can change.
 
 | Version | What it brings | Estimate | Needs from the owner |
 |---|---|---|---|
-| 0.78.0 | DSD: every reading made with a test signal over the Scarlet Book's peak modulation limit says so. The timing check of a DSD recording is no longer misled by the stream's noise above the audio band. | 1 January | Nothing |
 | 0.79.0 | DSD512 and DSD1024: the program's own DSD test signals and test files (DSF, DSDIFF) at 22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with modulator profiles for both rates. They reach a DAC as test files that a player plays, and they show in the demo. Through the Mac's own audio output the program plays no DSD to a real device at any rate today: DSD would travel there as DoP, and the program cannot know that a DAC decodes DoP, so it refuses. That stays as it is. DSD1024 could not travel as DoP in any case, because its carrier would be 2.8224 or 3.072 MHz. | 9 January | Nothing |
 | 0.80.0 | Native DSD sent by the app: the app sends its DSD test signals to the DAC by itself, without DoP. First to a network endpoint: the app becomes a sender for ZeeFlow v1, a public protocol that carries native DSD up to DSD1024 to a streamer, which hands it to the DAC. Today the app plays through the Mac's audio output or writes test files for a player, and has no route of its own to a streamer. Over USB straight from the Mac it is not planned: macOS's own audio system has no DSD format, and an app could send DSD there only by taking the whole USB device away from macOS, as administrator or with a permission that Apple grants. | 23 January | The words of the hookup confirmation for the new route; what the program may do where it cannot read the DAC's volume; macOS's Local Network permission for the app; a bench trial with a streamer and the DAC |
 | 0.81.0 | The DAC check and the hookup confirmation keyed on the device that is named. Later runs show the path words of the last check. | 26 January | Nothing |
@@ -92,3 +91,4 @@ The plan began at 0.74.0.
 | 0.75.0 | 29 December 2026 | The start page, the dialogs and the Guide in the common layout and wording. DSDIFF chunk size, and readings near the analyzer's own noise. |
 | 0.76.0 | 30 December 2026 | Loop gain: margins read on the right branch, a Loop inversion setting, and what a sweep cannot show said on the result. The relock tone and the path tone checked against what is connected. |
 | 0.77.0 | 30 December 2026 | An installer: a disk image with Timbrescope as an app of its own, for Apple silicon and macOS 13.3 or later, not signed or notarized. A notice at opening when a newer release is on GitHub, with a link to it. An Uninstall command in the installed app. |
+| 0.78.0 | 31 December 2026 | DSD: every reading made with a test signal over the Scarlet Book's peak modulation limit says so, with the largest value found. The timing check of a DSD recording is no longer misled by the stream's noise above the audio band. What "<" means on a DSD harmonic that is not judged. The rework of the pattern check is not in it and has a release of its own. |

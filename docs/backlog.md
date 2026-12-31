@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 31 December 2026, at version 0.77.0.
+Last updated: 31 December 2026, at version 0.78.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -431,6 +431,20 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.78.0 (DSD test signals over the peak modulation limit, the timing check of DSD recordings); for later:
+    - [ ] on a DSD level or frequency sweep the timing check can still say "cannot tell" for single quiet
+          recordings that are sound (two of the demo's: -50 dB SA-CD and 31.5 Hz). The clock fit that the blocks
+          are held against is made from the record with its noise above the audio band, and bends by up to 25 ns
+    - [ ] where the timing check cannot tell and another check confirms the recording, the result does not say
+          which check cleared it
+    - [ ] PCM recordings: a block's fit has no window, while the noise its scatter is predicted from is read with
+          one, so strong noise far above the audio band can flag a sound recording
+    - [ ] a clock fit borrowed from another recording enters the drift over the run twice
+    - [ ] the timing check's second reading says "These blocks end where the record ends" where blocks that move
+          by whole cycles end up to one cycle before it, and "each under one cycle of the tone" can be over by a
+          fraction of a frame (with the DAC review's measurement points)
+    - [ ] on PCM runs the notes of the clock readings name a recording badly after "part" ("from part the maximum
+          input level"): the word order is older than this release
   - Left from 0.77.0 (the disk image, the notice of new releases, Uninstall Timbrescope); for later:
     - [ ] nobody has yet looked at the installed app's window, at its line about a newer release with its link,
           or at the Uninstall question, and nobody has chosen Uninstall Timbrescope from its menu
@@ -1591,8 +1605,8 @@ and feedback are queued in issue #6.
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
   - [x] (0.75.0) the DSDIFF compression type chunk's size; readings below the analyzer's own noise or distortion
         said as such; the noise figure a clearance is held against; no timing carried from a part that slipped
-  - [ ] DSD: a stream over its peak limit says so on every result made with it; a DSD recording's timing is read
-        block by block without what lies over the audio band (the next release, 0.78.0)
+  - [x] (0.78.0) DSD: a stream over its peak limit says so on every result made with it; a DSD recording's timing
+        is read block by block without what lies over the audio band
   - [ ] DSD512 and DSD1024 (asked 31 December 2026; placed next, ahead of the lines below): the program's own DSD
         test signals and test files at 22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with modulator profiles
         for both rates. They reach a DAC as test files that a player plays, and they show in the demo. Through the
@@ -1617,8 +1631,8 @@ and feedback are queued in issue #6.
         the twelve stored profiles has one. First a question for the advisers: how one tone is told from two closer
         than one bin
 - [ ] **8. The review points left unfixed** (145 on 25 November; the full text of each is in issue #5, "Document 3 of
-      4"). Each was read against version 0.76.0 on 30 December 2026: 82 are closed (44 when the list was made, 38
-      cured since by other work), one is cured with the DSD release, and 62 are open and listed here. None is known to
+      4"). Each was read against version 0.76.0 on 30 December 2026: 83 are closed (44 when the list was made, 39
+      cured since by other work, the last of them in 0.78.0) and 62 are open and listed here. None is known to
       make a headline figure wrong in an ordinary run: most need something unusual, are a race between two writes, or
       are wording. "Narrower" means that part of the point has been cured since. Of the six groups marked "worth doing
       first", two are done (the leakage gate on offset runs, and what the continuity check claims); the other four
@@ -1626,8 +1640,8 @@ and feedback are queued in issue #6.
       on a short record, and the four privacy points
   - [ ] the owner's to decide, because the cure makes the rate check pass more easily: `Z8.2` and `Z48` (both below;
         `Z48` is also among the lines left from 0.68.0)
-  - [ ] with the DSD release: `G104.2`, a "<" on a DSD harmonic where the stream's own line is unknown. The reading
-        then says that it applies to the level read and bounds nothing of the DAC's
+  - [x] (0.78.0) `G104.2`, a "<" on a DSD harmonic where the stream's own line is unknown. The reading then says
+        that it applies to the level read and bounds nothing of the DAC's
   - [ ] measurement (24):
     - [ ] `A12.2` measured graphs: a few traces that are not readings (the measured DSD filter curve among them) are
           still matched by value. Narrower: series made of readings are named by key

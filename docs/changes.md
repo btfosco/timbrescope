@@ -7,6 +7,65 @@ This is a record: the maintainer adds an entry at each release. An older entry d
 something in it can have changed since. To find when something changed, search for its name in the window or in the
 code. To read about one release, search for `## Version`.
 
+## Version 0.78.0, 31 December 2026: DSD results say when a test signal passes the Scarlet Book's peak limit
+
+**DSD test signals over the peak modulation limit.** The Scarlet Book limits how strongly a DSD stream may be
+modulated: 20/28 of full modulation over any 28 consecutive bits. Near the highest level, some of the program's own
+test signals pass that limit, because the modulator's noise adds to the tone. Until now only the run's record said so.
+Now every reading made with such a signal says that the signal is over the limit, and gives the largest value found,
+such as 24/28 of full modulation. In the level sweep, the row in the table says so in its Note, with each channel's
+value where they differ. The cards Lowest THD+N and THD+N at the highest level say so too, and so do their rows in All
+results and in the report. This affects the stepped level sweep: the steps from +3 dB SA-CD upward at DSD64, from +2
+dB SA-CD upward at DSD128 and from +1 dB SA-CD upward at DSD256. It also affects the maximum input level found from
+those steps. The signals are still played unchanged, and no reading has changed. Signals within the limit add nothing
+to a result.
+
+**What "<" means on a DSD harmonic that is not judged.** When a harmonic is under the noise and the test signal's own
+level at that frequency could not be read, the result shows "<" and "not judged". The explanation said that no bound
+was given, which contradicted the "<". It now says that the "<" applies to the level read, and is not a bound on the
+DAC's own harmonic. The figures are the same.
+
+**The timing check no longer mistakes a DSD stream's own noise for a slip.** The check looks for lost or repeated
+frames by timing a tone block by block. On a quiet tone it was misled by the strong noise that every DSD stream has
+above the audio band, and could say that a sound recording had a slip. The program then refused the DSD sweeps. The
+demo's DSD-capable DAC failed its own check in this way. In DSD recordings, everything above the audio band is now
+filtered out before the tone is timed. In trials with simulated signals the check still found every lost or repeated
+frame, and its limits are the same. PCM recordings are timed as before.
+
+**A borrowed clock fit is named.** Where a recording had no clock fit of its own, the notes said that the fit came
+from "another part". They now name that recording. The note at Clock drift over the run names the recordings that the
+drift was calculated from. Timing scatter about the fit now has the same note as Clock offset. This also applies to
+PCM runs.
+
+**The output at 0 dB SA-CD.** Its notes now describe the signal that was used to read the output. If the output comes
+from an earlier run, the notes no longer describe a tone from this run.
+
+**For programs that use the API.**
+
+- `departures` on a DSD reading can have an entry that starts with `the Scarlet Book's limit on peak modulation:`. In
+  the run's record it is under `departures.other`.
+- The figures are in `record.dsd.<signal>.streamFigures`: `peakModulation`, `peakModulationWhole` and
+  `limitsOk.peakModulation`. A DSD procedure's `streams` now has `peakModulationWhole` too.
+- The run's record has `sacdVTestSignal` where the output at 0 dB SA-CD was read with a stream over the limit, so that
+  later runs relative to it say so too. The block check's result has `bandLimitHz` for a DSD recording.
+- On a level sweep's page in `present`, the figures `lowestThdn` and `topThdn` have `testSignal` if a reading in them
+  was made with a signal over the limit.
+- No field was removed, and saved runs open as before. They show the new departure only after you select Recalculate.
+
+**Known limits.**
+
+- The check that looks for a repeating pattern in the error of the program's DSD modulators is unchanged. It still
+  misses a single strong tone, even one as strong as all the noise together. None of the twelve stored modulator
+  profiles has such a tone. A rework of this check is planned for a later release.
+- On a DSD level or frequency sweep, the timing check can still say "cannot tell" for some quiet recordings that are
+  sound.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 14,299 tests passed, none failed, 8 were skipped as expected, and all 14
+parts of the window's self-test passed.
+
 ## Version 0.77.0, 30 December 2026: a disk image to install from, a notice of new releases, and Uninstall Timbrescope
 
 Timbrescope can now be installed like any other Mac app: open a disk image and drag the app to Applications. Homebrew,
