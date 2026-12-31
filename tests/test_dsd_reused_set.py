@@ -1,6 +1,7 @@
 """A run whose DSD test files are a set written earlier for a longer reading: its record says what was really rendered, so
 the analysis has the stream that played, at once and after the program was started again."""
 import copy
+import shutil
 import types
 from pathlib import Path
 
@@ -96,6 +97,22 @@ def test_a_reused_sets_streams_are_the_ones_analysed_at_once(run, fresh, monkeyp
 
 def test_a_stream_no_longer_kept_is_taken_from_the_runs_cache(run, fresh, monkeypatch):
     fresh.look_in(run.cache)
+    _no_loop(monkeypatch)
+    _all_as_sent(run, fresh.analyse(run.raw, run.s))
+
+
+def test_a_program_just_started_finds_the_streams_an_earlier_session_rendered(run, fresh, monkeypatch, tmp_path):
+    """The app's own start names the folder: a saved run analysed before any new run plays has its streams at once. A
+    start makes no folder for it, and a store that saves nothing on disk names none."""
+    from app.controller import Controller
+    from app.store import Store
+    Controller(Store(root=tmp_path / "none", trash=tmp_path / "trash"), demo=True, fake_realtime=False).shutdown()
+    assert fresh._STREAMS_IN == []
+    config = tmp_path / "config"
+    Controller(Store(root=tmp_path / "p", config_dir=config, trash=tmp_path / "trash"), demo=True,
+               fake_realtime=False).shutdown()
+    assert fresh._STREAMS_IN == [config / "dac" / "cache"] and not (config / "dac" / "cache").exists()
+    shutil.copytree(run.cache, config / "dac" / "cache")
     _no_loop(monkeypatch)
     _all_as_sent(run, fresh.analyse(run.raw, run.s))
 

@@ -1709,6 +1709,9 @@ class Controller:
         # until it has
         self._dac_stuck_player: Any = None
         self._dac_tmp: Optional[Path] = None
+        if store.config_dir is not None:               # a run opened again finds the DSD streams an earlier session rendered
+            from . import dacanalyse
+            dacanalyse.look_in(self._dac_folder() / self.DAC_CACHE)
         self._dac_last_cache: Optional[tuple] = None
         self._dac_restore_at_start(bool(demo))
 
