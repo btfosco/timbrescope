@@ -560,7 +560,7 @@ def test_a_dac_only_page_whose_view_the_run_lacks_says_so_and_the_dac_checks_are
     assert out["Levels"]["m"] == "levels" and out["Levels"]["empty"] == ""
     for lab in ("Spectrum", "Clock"):
         assert out[lab]["m"] is None and out[lab]["empty"].startswith("Nothing to draw in this view for this run: it draws Levels"), out[lab]
-    assert out["Checks"]["m"] is None and out["Checks"]["empty"] == "The path checks: DAC runs at the rate sent, confirmed; DoP decoding, cannot tell."      # the registry's names (changed on purpose), out["Checks"]
+    assert out["Checks"]["m"] is None and out["Checks"]["empty"] == "The path checks: DAC runs at the rate sent, confirmed; DSD decoding, cannot tell."      # the registry's names (changed on purpose), out["Checks"]
     # the run let go (no run on show), its page's reply still on its way: the graph never draws it
     body = ("QA.S.results.dac = { runId: 'x', results: " + json.dumps(res) + " }; QA.S.server.current = Object.assign({}, QA.S.server.current, { dac: null });"
             " QA.S.server.view.page = 'dac'; QA.S.server.settings.dac.view = 'Levels'; QA.S.ui.dacView = {}; QA.graph.invalidate();"
@@ -644,7 +644,7 @@ def test_dsd_levels_take_their_volts_from_the_dop_check_s_offsets_alone(app):
     # the path check is named by the format's own name (since 0.14.0 a row of the check page's summary)
     from app import present as PR
     p = PR.present("dac", {"results": res, "runId": "r1", "appVersion": "0.14.0"})
-    assert [x["name"] for x in p["summary"]["rows"] if x["kind"] == "check"] == ["DoP decoding"]
+    assert [x["name"] for x in p["summary"]["rows"] if x["kind"] == "check"] == ["DSD decoding"]
 
 
 def test_a_headline_figure_with_no_reading_takes_its_unit_from_one_or_is_a_dash_with_its_title(app):

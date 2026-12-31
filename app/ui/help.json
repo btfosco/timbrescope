@@ -4007,7 +4007,7 @@
    "paras": [
     "Whether the player changes the files before the DAC, by oversampling, sample-rate conversion or conversion of PCM to DSD. Choose None if the player sends each file to the DAC unchanged. Choose Resampled or converted if the player always changes the files and you want to measure the player and the DAC together. Many network players oversample every file or convert it to DSD, whatever their settings.",
     "With Resampled or converted, every reading is of the player and the DAC together. The run’s page, its record, the report and the CSV all state this. When you change this setting, confirm the hookup and run the DAC check again. The hookup sheet describes the player differently, and a check made with one choice is not valid for the other.",
-    "The DAC check then reports the sample rate, the word length and DoP decoding without judging them. A player that oversamples removes the image that shows the sample rate, so a missing image is not a fault. The word-length checks (bit toggle, sub-LSB tone and word-length reduction) measure the player’s output, not the word length the DAC receives, so later measurements do not use their result as the DAC’s word length. Readings named after a clause of AES17 list the conversion as a departure. The DSD filter’s response is withheld, because it is worked out from noise that then comes from the player.",
+    "The DAC check then reports the sample rate, the word length and DSD decoding without judging them. A player that oversamples removes the image that shows the sample rate, so a missing image is not a fault. The word-length checks (bit toggle, sub-LSB tone and word-length reduction) measure the player’s output, not the word length the DAC receives, so later measurements do not use their result as the DAC’s word length. Readings named after a clause of AES17 list the conversion as a departure. The DSD filter’s response is withheld, because it is worked out from noise that then comes from the player.",
     "Stream continuity is still judged. A gap, a repeat or a slip of 100 ns or more fails the check, and DAC measurements are then refused. A disturbed block is marked inconclusive only if the player itself can explain it. A player’s converter can add tones of its own, which shift the level and timing of a weak test tone from block to block. Its filter is also still settling at the start and end of each record. The check measures the other lines and the noise in the record, and states how far they can shift a block’s level and timing.",
     "If successive periods of a record differ, the check estimates how large a slip could be the cause. The check fails if that slip could be 100 ns or more. That limit is shorter than the smallest piece in which a player sends a stream today. If only the DC offset changed, the change is noted and the check does not fail. Any other difference between periods is marked inconclusive. The check also looks for a lasting shift in the tone’s timing: after a slip, the rest of the record is early or late. This test needs a single steady tone and a long enough record. A record that could not have shown a slip of 100 ns is marked inconclusive, and its row says why.",
     "The output level and the channels are judged as usual."
@@ -4628,10 +4628,10 @@
   },
   "check_dop": {
    "hover": "The decoded DSD tone at its level, with the stream's own noise.",
-   "title": "DoP decoding",
+   "title": "DSD decoding",
    "paras": [
-    "A DSD tone is sent as DoP and the decoded tone is read for its level, noise and THD+N against the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means the DAC did not lock to DoP.",
-    "Earlier versions called this check “DSD over PCM”."
+    "A DSD tone is played and the decoded tone is read for its level, noise and THD+N against the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. Over DoP, a hiss means that the DAC did not lock to DoP; from a player, that the DAC did not take the stream as DSD.",
+    "Earlier versions called this check “DSD over PCM”, then “DoP decoding”."
    ]
   },
   "check_deemphasis": {
@@ -5738,10 +5738,10 @@
    ]
   },
   "check_dsdlock": {
-   "hover": "DoP decoded on every DSD tone, with no moment of hiss.",
+   "hover": "Every DSD tone decoded, with no moment of hiss.",
    "title": "DSD locks and stays locked",
    "paras": [
-    "The DoP check made again on the run's DSD tones: each decoded tone at its level, its noise held against the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone was not decoded, or lost lock; otherwise it says what could not be shown."
+    "The DSD decoding check made again on the run's DSD tones: each decoded tone at its level, its noise held against the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone was not decoded, or lost lock; otherwise it says what could not be shown."
    ]
   },
   "card_out_noise": {

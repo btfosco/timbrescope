@@ -275,6 +275,11 @@
    "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
   },
   {
+   "file": "app/ui/help.json",
+   "text": "then “DoP decoding”",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
    "file": "docs/api.md",
    "text": "\"No gain compression\" is `Gain",
    "reason": "the text a program read before 0.24.0, named for programs beside what it reads now"
@@ -317,6 +322,11 @@
   {
    "file": "dac/names.py",
    "text": "Window leakage near the noise",
+   "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
+  },
+  {
+   "file": "dac/names.py",
+   "text": "DoP decoding",
    "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
   },
   {
@@ -18230,12 +18240,13 @@
    ]
   },
   {
-   "name": "DoP decoding",
+   "name": "DSD decoding",
    "kind": "check",
-   "hint": "Whether the DAC decoded the DSD sent over PCM.",
+   "hint": "Whether the DAC decoded the DSD it was sent.",
    "basis": "plain engineering wording",
    "was": [
-    "DSD arrives whole (DoP)"
+    "DSD arrives whole (DoP)",
+    "DoP decoding"
    ],
    "status": "decided",
    "built": true,

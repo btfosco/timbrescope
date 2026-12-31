@@ -108,7 +108,7 @@ def _run_line(m: "re.Match") -> str:
     return "In this run, " + "; ".join(parts) + "."
 
 
-# (DSD played from test files, app/dsdfiles.py: its decoding check, kept by its own name, is not said to be of DoP)
+# (a run that played DSD from test files, app/dsdfiles.py: its decoding check's sentences begin with the check's name)
 _CN0 = js(r"\b[Dd]op" + "(?: " + _WORDS + ": |: " + _WORDS + r"\. )(?:DSD decoding(?: failed)?: |(?=The DAC decodes the DSD stream: ))")
 
 

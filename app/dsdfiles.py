@@ -17,22 +17,19 @@ PLAYER_SENDS = "The player's choice"         # the record's "DSD transport" of s
 
 _WORD = r"(not shown|failed|cannot tell|confirmed|not checked|inconclusive)"
 _HEAD = r"(?:(?:DoP|DSD decoding)(?: failed)?: )?"
-# (the check by the name its record goes by, "dop": a result keeps it, since the pages, the flags and the report find a
-# check by it)
+# The check of the decoded tone has one name on both routes, "DSD decoding" (dac.names.FAMILIES). Its record goes by "dop",
+# and the sentences it stores begin with "DoP: ": where they are shown, both say the name.
 _NAMED = tuple((re.compile(a), b) for a, b in (
     (r"\bDop " + _WORD + ": " + _HEAD, r"DSD decoding \1: "),
     (r"^dop: " + _WORD + r"\. " + _HEAD, r"DSD decoding: \1. ")))
-_SAID = tuple((re.compile(a), b) for a, b in (
-    (r"The DAC decodes the DoP stream: ", "The DAC decodes the DSD stream: "),
+_NAME = tuple((re.compile(a), b) for a, b in (
     (r"\bDoP failed: ", "DSD decoding failed: "),
     (r"(?:^|(?<=: )|(?<=\. ))DoP: (?=[A-Z])", "DSD decoding: "),
     (r"\bDoP decoding\b", "DSD decoding"),
-    (r"\bDSD arrives whole \(DoP\)", "DSD arrives whole"),
-    (r"\bDoP decoded on every DSD tone, with no moment of hiss\b", "Every DSD tone decoded, with no moment of hiss"),
-    (r"\bThe DoP check made again\b", "The DSD decoding check made again"),
-    (r"\bthe DoP check\b", "the DSD decoding check"),
-    (r"\bA DSD tone is sent as DoP and the decoded tone is read\b", "A DSD tone is played and the decoded tone is read"),
-    (r"\bA hiss means the DAC did not lock to DoP\b", "A hiss means the DAC did not take the stream as DSD"),
+    (r"\bDSD arrives whole \(DoP\)", "DSD decoding")))
+# (what else a run of test files says otherwise)
+_SAID = tuple((re.compile(a), b) for a, b in (
+    (r"The DAC decodes the DoP stream: ", "The DAC decodes the DSD stream: "),
     (r"\bnot locked to DoP\b", "not decoded as DSD"),
     (r"\bDoP not locked\b", "DSD not decoded"),
     (r"\bPlay DoP untouched: no volume\b", "Let the player send the DSD untouched: no volume"),
@@ -47,6 +44,12 @@ _SAID = tuple((re.compile(a), b) for a, b in (
 ))
 
 
+def shown(v: Any, results: Any) -> Any:
+    """`v` (words, or lists and dicts of them) of a DAC run with these results, as printed or shown: the check of the
+    decoded DSD tone by its one name, and nothing of DoP in a run that played DSD from test files."""
+    return said(v) if played(results) else reworded(v, _named, ())
+
+
 def said(v: Any, names: bool = True) -> Any:
     """`v` (words, or lists and dicts of them) as said of a run that played DSD from test files; the same object where
     nothing changes. names: a check's and a reading's own name too (its "label"), for what is printed or shown; a result
@@ -54,18 +57,24 @@ def said(v: Any, names: bool = True) -> Any:
     return reworded(v, _said_named, ()) if names else reworded(v, _said, ("label",))
 
 
-def _said(t: str) -> str:
-    if "DoP" in t:
-        for rx, put in _SAID:
-            t = rx.sub(put, t)
+def _put(t: str, rules: Sequence[tuple]) -> str:
+    for rx, put in rules:
+        t = rx.sub(put, t)
     return t
 
 
-def _said_named(t: str) -> str:
+def _said(t: str) -> str:
+    return _put(t, _NAME + _SAID) if "DoP" in t else t
+
+
+def _named(t: str) -> str:
     if "Dop " in t or t.startswith("dop: "):
-        for rx, put in _NAMED:
-            t = rx.sub(put, t)
-    return _said(t)
+        t = _put(t, _NAMED)
+    return _put(t, _NAME) if "DoP" in t else t
+
+
+def _said_named(t: str) -> str:
+    return _said(_named(t))
 
 
 def reworded(v: Any, say: Callable[[str], str], leave: Sequence[str] = ()) -> Any:

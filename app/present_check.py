@@ -236,9 +236,9 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if per and own and c not in own:                # (never the other channel's: a dash, with its cause)
             per[c] = _dash("not known: this channel's gain and maximum output level were not measured")
     if not per and dsd:
-        # (a DSD check: the PCM full scale its DoP check held the decoded tone against, as that check kept it)
+        # (a DSD check: the PCM full scale its DSD decoding check held the decoded tone against, as that check kept it)
         dop = (_raw_checks(res).get("dop") or {}).get("figures") or {}
-        per = {c: _volts(float(x["fullScaleV"]), "the PCM full scale used by the DoP check"
+        per = {c: _volts(float(x["fullScaleV"]), "the PCM full scale used by the DSD decoding check"
                          + (" (estimated or entered, not measured)" if x.get("fullScaleMeasured") is False else ""))
                for c, x in (dop.get("channels") or {}).items() if c in chs and _ok((x or {}).get("fullScaleV")) and float(x["fullScaleV"]) > 0}
     if not per:

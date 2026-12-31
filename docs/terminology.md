@@ -215,8 +215,7 @@ engineer reads correctly.
 | Smallest steps rise in order | Monotonicity | plain engineering wording |
 | Left and right not swapped | Channel identification | plain engineering wording |
 | No dropouts | Stream continuity | plain engineering wording |
-| DSD arrives whole (DoP) | DoP decoding | plain engineering wording |
-| DoP decoding, in a run of test files | DSD decoding | plain engineering wording: the player of the files decides how the DSD reaches the DAC |
+| DSD arrives whole (DoP), then DoP decoding | DSD decoding | plain engineering wording: one name, whether the DSD is sent over DoP or by the player of the test files |
 | Codes pass unchanged | Bit-perfect | close to the industry's wording: APx "bit-accurate" ("passed through a bit-accurate system") |
 | Harmonics by two kinds of average | Power vs synchronous averaging | confirmed: APx Averages "Power" / "Synchronous" (APX p. 660) |
 | Tone’s frequency moves | Frequency instability |  |

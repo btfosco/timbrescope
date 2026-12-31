@@ -2,26 +2,32 @@
 differ from those of a run over DoP, and nothing else does: no check counts that did not count before, and a check saved
 by 0.78.0 still counts."""
 import copy
+import gzip
 import json
 import re
+from pathlib import Path
 
 import pytest
 
 from conftest import need_native
 
 from app import dacsource as DS
+from app import dacviews as DV
 from app import dsdfiles as DF
 from app import engine as E
+from app import present as PR
 from app import reanalyse as RA
 from app import recipes as RC
 from app import report as RP
 from app import settings as ST
 from app import shown as SH
+from app import terms as TM
 from dac import names as NM
 from tests.test_dac_recipes import SLOW, _native_dir, ctl, digital  # noqa: F401  (the module's fixtures)
 
 DSD = {2822400: "DSD64 (2.8224 MHz)", 5644800: "DSD128 (5.6448 MHz)", 11289600: "DSD256 (11.2896 MHz)",
        22579200: "DSD512 (22.5792 MHz)", 45158400: "DSD1024 (45.1584 MHz)", 49152000: "DSD1024 (49.152 MHz)"}
+PRESENT = Path(__file__).resolve().parent / "fixtures" / "present"
 ROUTES = ("Audio device", "Test files")
 FORMATS = [{"format": "PCM", "rate": 48000, "bits": 24}] + [{"format": "DSD", "dsdRate": r} for r in DSD]
 
@@ -104,6 +110,41 @@ def test_a_run_over_dop_and_one_of_pcm_keep_every_word(ctl):
     assert DF.run_format("DSD64 (2.8224 MHz) over DoP", None) == "DSD64 (2.8224 MHz) over DoP"
 
 
+OLD_NAMES = re.compile(r"DoP decoding|DSD arrives whole|\bDop |\bdop: |DoP( failed)?: (?=[A-Z])|DoP check")
+
+
+def test_the_check_of_the_decoded_tone_has_one_name_on_both_routes():
+    """One check, one name wherever a person reads it: "DSD decoding", sent over DoP or by a player; its key and its
+    stored fields stay."""
+    assert NM.CHECKS["dop"] == "dop" and NM.FAMILIES["dop"][0] == "DSD decoding"
+    topic = NM.check_topics()["check_dop"]
+    assert topic["title"] == "DSD decoding" and "“DoP decoding”" in topic["paras"][-1]
+    assert "Over DoP, a hiss means that the DAC did not lock to DoP; from a player, that the DAC did not take the stream as DSD." in topic["paras"][0]
+    assert "is sent as DoP" not in topic["paras"][0]
+    for name in ("dop", "dsdlock"):
+        assert not OLD_NAMES.search(json.dumps([NM.FAMILIES[name], NM.INFO[name]], ensure_ascii=False)), name
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_what_is_shown_of_a_saved_run_names_the_check_one_way(route):
+    """A DSD check of an earlier version, as saved ("DSD arrives whole (DoP)", "DoP: L: locked, …"): its page, its report
+    and its CSV name the check "DSD decoding", on either route."""
+    rec = json.loads(gzip.open(PRESENT / "check_dc_dsd.json.gz", "rt", encoding="utf-8").read())
+    res = rec["results"]
+    assert "DSD arrives whole (DoP)" in res["summary"]
+    res["dac"]["route"] = res["dac"]["record"]["route"] = route
+    DF.today(res)
+    page = PR.present("dac", {"results": res, "verdict": None, "runId": None})
+    said = {"page": page, "report": DV.report_section(res), "csv": DV.csv_rows(res), "checks": RP._check_lines(res) + RP._check_lines(res, False),
+            "flags": [SH.check_names(c["text"]) for c in res["checks"]]}
+    for where, words in said.items():
+        words = [t for t in _strings(words) if not TM.is_typed(t)]
+        assert not [t[:200] for t in words if OLD_NAMES.search(t)], where
+        assert any("DSD decoding" in t for t in words), where
+    assert [k["name"] for k in page["checks"] if k["family"] == "dop"] == ["DSD decoding"]
+    assert res["dac"]["results"][0]["checks"][0]["name"] == "dop"
+
+
 def test_no_list_of_settings_names_the_dsd_transport_of_a_run_from_test_files():
     """The setting keeps its value; the report's settings, a sequence's changes and the API's words leave it out where
     the player of the files makes the choice, and name it as before for an audio device."""
@@ -146,10 +187,11 @@ def _strings(v):
 
 
 def test_no_word_of_the_checks_names_dop_in_a_file_run():
-    """Every sentence the checks' registry holds for the checks a DSD run makes."""
+    """Every sentence the checks' registry holds for the checks a DSD run makes, but the check's paragraph in the Guide,
+    which says what a hiss means on either route."""
     held = [t for t in _strings([v for k, v in vars(NM).items() if not k.startswith("__") and isinstance(v, (dict, list, tuple))])
-            if "DoP" in t]
-    assert len(held) >= 8
+            if "DoP" in t and t != NM.INFO["dop"]]
+    assert len(held) >= 5
     assert not [DF.said(t) for t in held if re.search(r"DoP|Dop ", DF.said(t))]
 
 

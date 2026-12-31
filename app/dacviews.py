@@ -1951,7 +1951,7 @@ def report_section(res: dict, pair: bool = False) -> List[dict]:
     out = [dict({"title": b["title"], "rows": [list(r) for r in b["rows"]], "notes": list(b["notes"])},
                 **({"once": list(b.get("once") or [])} if pair else {}))
            for b in _sections(res, pair) if b["rows"]]
-    return DF.said(out) if DF.played(res) else out     # (here, not in _sections: a limit finds its reading by the rows there)
+    return DF.shown(out, res)     # (here, not in _sections: a limit finds its reading by the rows there)
 
 
 def _csv_num(v: Any) -> str:
@@ -1973,7 +1973,7 @@ def csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = 
     series' label), its checks as the page lists them with their evidence; the procedure, key and channel stay the ids
     a program finds a reading by, and every number is as it was."""
     out = _csv_rows(res, stimulus, view)
-    return DF.said(out) if DF.played(res) else out
+    return DF.shown(out, res)
 
 
 def _csv_rows(res: dict, stimulus: Optional[dict] = None, view: Optional[dict] = None) -> List[List[str]]:

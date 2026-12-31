@@ -187,8 +187,7 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
     try:
         if dac:
             out = _reach_named(out, res)
-            if DF.played(res):                         # (DSD from test files: no word names DoP, which their player may not use)
-                out = DF.said(out)
+            out = DF.shown(out, res)                   # (DSD from test files: no word names DoP, which their player may not use)
         return _public(out)
     finally:
         _TYPED_NOW.reset(token)

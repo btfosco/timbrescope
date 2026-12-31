@@ -477,7 +477,7 @@ def test_a_failed_check_says_failed_or_its_finding_unless_its_name_is_the_fault(
     print("named by the fault:", sorted(names[f] for f in NM.FAULT_IS_NAME if f in names))
     assert not {"settled", "tone", "leakage"} & set(NM.FAULT_IS_NAME)
     props = {"Frequency stability", "Tone found", "Spectral leakage below noise", "Stream continuity", "Bit-perfect",
-             "Monotonicity", "Channel identification", "DoP decoding"}
+             "Monotonicity", "Channel identification", "DSD decoding"}
     assert not props & {names.get(f) for f in NM.FAULT_IS_NAME}
     bad = []
     for fam, name in names.items():

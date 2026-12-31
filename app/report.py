@@ -2155,7 +2155,7 @@ def _check_lines(r: dict, above: bool = True, version: Any = None) -> List[str]:
         else:
             d = NM.describe(NM.RUN_CHECKS.get(cid), word, c.get("reason") or NM.RUN_REASONS.get(cid))
         out.append(f"{d['mark']} {d['word']}: {NM.said_words(text)}")
-    return DF.said(out) if DF.played(r) else out
+    return DF.shown(out, r)
 
 
 # -- a run's pages, as its page in the window: the run line, its flags and notices, the cards, the checks a line each and

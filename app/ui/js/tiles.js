@@ -511,9 +511,7 @@
   };
   // The path checks by the names the design gives them [design 6] (DoP is the format's own name [DoP 1.1; design 4.4])
   // a path check's name on a run's tiles: the registry's, as everywhere (QA.pathCheck)
-  // (of DSD played from test files, whose player decides how it travels, the decoding check is named without DoP: app/dsdfiles.py)
-  QA.dacPathLabel = (name, res) => { const d = (res && res.dac) || {};
-    return name === 'dop' && d.route === 'Test files' ? 'DSD decoding' : QA.pathCheck(String(name || 'check')).name; };
+  QA.dacPathLabel = (name) => QA.pathCheck(String(name || 'check')).name;
   // A figure to three significant figures, never in exponent form, the minus sign U+2212, no trailing zeros (dac.text.sig's
   // rule: 2 V, −0.5 dB, −0.00000234 dB, 123000 Hz)
   // The magnitude a, rounded to dp decimal places (dp < 0: to tens, hundreds, ...) as Python's round() does: on the

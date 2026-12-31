@@ -164,7 +164,7 @@ FAMILIES = {
     # dac.pathcheck._channels
     "channels": ("Channel identification", "A tone on one channel should arrive on its own input.", "run"),
     # dac.pathcheck._dop
-    "dop": ("DoP decoding", "The decoded DSD tone at its level, with the stream's own noise.", "run"),
+    "dop": ("DSD decoding", "The decoded DSD tone at its level, with the stream's own noise.", "run"),
     # dac.pathcheck._deemphasis
     "deemphasis": ("De-emphasis", "Whether the response falls where CD de-emphasis would cut treble.", "run"),
     # (dac.model.PATH_CHECKS names it; no producer makes it in this version)
@@ -187,7 +187,7 @@ FAMILIES = {
     # app.dacanalyse._checks (not.built)
     "notbuilt": ("Readings not made yet", "Results this version of the program does not make yet.", "run"),
     # dac.meas.dsd.s11_lock (the DoP check again, on the run's DSD tones, as dac.pathcheck._dop makes it)
-    "dsdlock": ("DSD locks and stays locked", "DoP decoded on every DSD tone, with no moment of hiss.", "run"),
+    "dsdlock": ("DSD locks and stays locked", "Every DSD tone decoded, with no moment of hiss.", "run"),
     # app.dacanalyse (part.unreadable, part.left, part.olderFiles)
     "parts": ("Every test signal analysed", "Whether each signal played was heard and analysed.", "run"),
 }
@@ -251,9 +251,9 @@ INFO = {
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
                 "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
                 "both.",
-    "dop": "A DSD tone is sent as DoP and the decoded tone is read for its level, noise and THD+N against the stream "
-           "as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means "
-           "the DAC did not lock to DoP.",
+    "dop": "A DSD tone is played and the decoded tone is read for its level, noise and THD+N against the stream as sent. "
+           "Confirmed when they match; it shows the stream decoded, not that every bit arrived. Over DoP, a hiss means "
+           "that the DAC did not lock to DoP; from a player, that the DAC did not take the stream as DSD.",
     "deemphasis": "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when "
                   "it stays flat there; failed when it follows that curve.",
     "bitforbit": "It would compare the codes sent with those the DAC receives. This version does not make this check, so "
@@ -276,8 +276,8 @@ INFO = {
             "enough on that record. The results it holds back are counted here.",
     "notbuilt": "Some results of this measurement are not made by this version of the program. They are shown as "
                 "dashes and named here; nothing else of the run depends on them.",
-    "dsdlock": "The DoP check made again on the run's DSD tones: each decoded tone at its level, its noise held against "
-               "the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone "
+    "dsdlock": "The DSD decoding check made again on the run's DSD tones: each decoded tone at its level, its noise held "
+               "against the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone "
                "was not decoded, or lost lock; otherwise it says what could not be shown.",
     "parts": "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out "
              "of the run; one that could not be matched or analysed is named. Measure again to read them.",
@@ -361,7 +361,7 @@ FORMERLY = {
     "known": "Known distortion", "methods": "Two methods agree", "split": "Lines and noise add up",
     "averages": "Two averages agree", "clock": "Two clock methods agree", "readback": "What the device plays",
     "rate": "Sample rate", "level": "Level", "wordlength": "Word length", "sublsb": "Below the last bit",
-    "dither": "Word length, by dither", "continuity": "Continuity", "channels": "Left and right", "dop": "DSD over PCM",
+    "dither": "Word length, by dither", "continuity": "Continuity", "channels": "Left and right", "dop": ("DSD over PCM", "DoP decoding"),
     "deemphasis": ("De-emphasis", "No de-emphasis applied"), "maxgain": "Gain held up to the target", "bitforbit": "Bit for bit", "staircase": "Staircase rises", "dsdprofile": "DSD profile",
     "procedure": "Each procedure ran", "limited": "Readings at a limit", "mute": "Silence played",
     "gate": "The clock's gate", "notbuilt": "Not built yet", "parts": "Every part read",

@@ -3645,7 +3645,7 @@ the device, the format, the analyzer it was made on (simulated or the bench), th
 test files in demo mode, the simulated DAC that played them; where the project holds a check for the device and
 format made otherwise (on the other output, in demo mode or not, with another simulated DAC), the refusal and
 `checkedWords` say how it was made. The same 409 answers, naming the checks, when the latest
-such check failed a path check other than word length (the read-back, rate, level, continuity, channels, DoP or
+such check failed a path check other than word length (the read-back, rate, level, continuity, channels, DSD decoding or
 de-emphasis), until the DAC is checked again. A word length the check found is carried, not refused; none is carried
 from a toggle check that did not find it (`figures.bitsInUseFound` false) or where a channel's later toggles are what
 a shorter word's dither explains (`ditheredFrom`); a `cannot tell` carries none, whatever its doubt: later runs dither
@@ -5259,7 +5259,7 @@ the results say what happened:
   `dac.results[].checks` and `dac.paths` they have the word `not shown` and the reason `acquisition-lost-here`. These are:
   - Stream continuity. Its other recordings are still checked. A slip or a glitch is not reported for the recording;
   - the other path checks that read the recording: the sample rate, the output level, the word length (by toggle, by the
-    tone under one LSB and by dither), left and right, DoP and de-emphasis;
+    tone under one LSB and by dither), left and right, DSD decoding and de-emphasis;
   - the path checks that take their full scale or their reference from the recording, even if their own signal is
     complete. The same applies to a later run that uses the levels of a DAC check with a loss: its `dac.record` has
     `earlierLevelsLost`, and its notes say so;
