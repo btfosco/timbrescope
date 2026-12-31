@@ -564,7 +564,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   and `thd` also play `pcm:t0`, PCM full scale as plain PCM words on the same DoP stream, for the offset; `lowlevel`
   has a DSD form (the tone from two profiles, and low-level tones), while `xtalk`, `trend`, `nmod`, `jtest` and `impulse` are
   refused in DSD with `dac_not_built`. `pcm:t0` plays at the DoP rate, a sixteenth of the DSD rate: 1.4112 or 1.536 MHz at
-  DSD512, which only the demo's DSD512-capable DAC takes. A test file holds one format, so a run of DSD test files has no PCM part.
+  DSD512, which only the demo's DSD512-capable DAC takes. A test file holds one format, so a run of DSD test files has
+  no PCM part.
 - The state's `dac` block is the DAC as set up: among its fields `silent` (the measurements in which the analyzer plays
   nothing under the settings in force, the one list the window reads), the last `dac` run's `checks`, `l1Dbfs`, `l2V`,
   `l1Why` and `l2Why` (why L1 or L2 has no figure, as the DAC check
@@ -3528,7 +3529,8 @@ or conversion to DSD; shown and used only with test files and `player` `"I play 
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` (in Hz, DSD64 to DSD1024 in both families) and
 `transport` (DoP: only the demo's two DSD-capable DACs take it, one to DSD128 and one to DSD512; a real audio device is
 refused DSD at every rate, since the program can't know that a DAC decodes DoP, and DSD1024 is refused over DoP
-everywhere, both with `dac_format_not_offered`), `dsdFile` (`DSF`, the default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
+everywhere, both with `dac_format_not_offered`), `dsdFile` (`DSF`, the default, or `DSDIFF`: the file DSD test files are
+written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for
 DAC work, 192 kHz; 384 kHz is refused unless the analyzer's own 384 kHz check has passed), `acquisitionS` (seconds a reading lasts), `settleS` (the least time, in

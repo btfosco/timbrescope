@@ -30,9 +30,8 @@ sample, so the same loop run at twice the rate keeps its stability limit and onl
 wastes the rate [design 5.5 "Designed for its DSD rate"]; keeping the corner in hertz takes the higher rate on
 purpose, as BOTH a gentler filter (its out-of-band gain, `hinf`, falls from about 1.3 at DSD64 to about 1.07 at
 DSD256 and 1.02 at DSD1024) and lower noise (each profile's `about` gives both figures). That plain loops at DSD128
-and DSD256 can meet
-what one at DSD64 can't is also Heeb and others' finding (AES paper 9489, 2016, §2.4, Table 1, p.3). Noise is not
-pushed lower still: much below -150 dB SA-CD the program's own figures cannot read it (a 0 dB SA-CD tone's power is
+and DSD256 can meet what one at DSD64 can't is also Heeb and others' finding (AES paper 9489, 2016, §2.4, Table 1,
+p.3). Noise is not pushed lower still: much below -150 dB SA-CD the program's own figures cannot read it (a 0 dB SA-CD tone's power is
 subtracted in double precision).
 
 Clippers [design 5.5 "Clipping integrators, the later ones first"; Reefman & Janssen 2004, §3.1, pp.172-173: clip levels
