@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 30 December 2026, at version 0.76.0.
+Last updated: 30 December 2026, at version 0.77.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -431,6 +431,22 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.77.0 (the disk image, the notice of new releases, Uninstall Timbrescope); for later:
+    - [ ] nobody has yet looked at the installed app's window, at its line about a newer release with its link,
+          or at the Uninstall question, and nobody has chosen Uninstall Timbrescope from its menu
+    - [ ] the installed app has not been tried on a Mac that never had Timbrescope, on macOS 13.3 to 26, with a
+          QA403 or with an audio device
+    - [ ] there is no image for Macs with an Intel processor, and the image is not signed or notarized
+    - [ ] Uninstall with the settings does not see a Timbrescope from a checkout that runs on another port once
+          a later one has taken over the file that names the running app
+    - [ ] the other settings files (recent projects, templates, presets, baselines, parts) can still keep the app
+          from opening when one holds bytes that are no text, as the preferences did
+    - [ ] a file that is being downloaded from the API while Uninstall is chosen does not count as work in
+          progress
+    - [ ] a project that could not be saved as the app quits is not said in the log
+    - [ ] the app without its window can end without its shutdown when a signal to stop comes before it has set
+          its handlers (a test of this fails now and then under load)
+    - [ ] `scripts/make_installer.py --out` replaces any Timbrescope.app in the folder that it is given
   - Left from 0.76.0 (loop gain margins; level checks before the relock and path tones); for later:
     - [ ] where a conditionally stable loop's maximum gain drop is not resolved, the frequency named can be that
           of the phase's first pass of ±180° and not of its return
@@ -1806,11 +1822,11 @@ and feedback are queued in issue #6.
 
 The order of everything that is open, with an estimated date for each release, is in [plan.md](plan.md).
 
-- [ ] An installer (asked 29 December): a disk image with Timbrescope as an app of its own, with Python and
-      everything else it needs inside, for Apple silicon; not signed or notarized for now. With it (asked the same
-      day): a notice at opening when a newer release is on GitHub, with a link to it and a setting to turn the check
-      off, the app downloading and installing nothing; and an Uninstall command that moves the app and what it
-      saved for itself to the Trash and leaves projects and runs alone
+- [x] An installer (asked 29 December; released in 0.77.0): a disk image with Timbrescope as an app of its own,
+      with Python and everything else it needs inside, for Apple silicon; not signed or notarized for now. With it
+      (asked the same day): a notice at opening when a newer release is on GitHub, with a link to it and a setting
+      to turn the check off, the app downloading and installing nothing; and an Uninstall command that moves the
+      app and, if the person chooses so, what it saved for itself to the Trash and leaves projects and runs alone
 - [ ] Feature ideas, placed ahead of the audit fixes (decided 29 December), in this order: analysing a WAV file
       made elsewhere; long synchronous averaging, with damaged blocks left out; support for a notch filter ahead
       of the analyzer, and the analyzer released when the app is idle (after a bench check); ideal-filter overlays

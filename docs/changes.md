@@ -7,6 +7,100 @@ This is a record: the maintainer adds an entry at each release. An older entry d
 something in it can have changed since. To find when something changed, search for its name in the window or in the
 code. To read about one release, search for `## Version`.
 
+## Version 0.77.0, 30 December 2026: a disk image to install from, a notice of new releases, and Uninstall Timbrescope
+
+Timbrescope can now be installed like any other Mac app: open a disk image and drag the app to Applications. Homebrew,
+Python and the Terminal are no longer needed. The app says when a newer release is out, and the installed app can
+remove itself. Running from a checkout works as before. No measurement, limit, default or reading has changed.
+
+**The disk image**
+
+- `Timbrescope-<version>-arm64.dmg` is for Macs with Apple silicon and macOS 13.3 or later. The app holds all it
+  needs: its own Python, the packages, the USB library and the compiled library for the DAC measurements. The licences
+  of these parts are in the app, and NOTICE.md lists them.
+- The app gives the same results as a checkout on macOS 14 or later. In both, NumPy uses Apple's Accelerate. On the
+  captures compared, every digit was the same.
+- Opening the app while it runs brings its window to the front. Its output is saved in `~/.timbrescope/app.log`. If
+  the app can't start, a message gives the cause.
+- If the app can't use its compiled library, the window says that DAC measurements are calculated much more slowly.
+  The results are the same, apart from rounding.
+
+**How to install it**
+
+- Download the image from the Releases page, open it, and drag Timbrescope onto Applications. The README has all the
+  steps, under Install.
+- **The app is not signed by a developer that Apple has identified, and it is not notarized.** macOS therefore does
+  not open it the first time. In System Settings, under Privacy & Security, choose Open Anyway beside the line about
+  Timbrescope.
+- To update, quit Timbrescope and do the same with the newer image. Your projects and settings stay.
+
+**New releases**
+
+- When Timbrescope opens its window, it asks GitHub once which release is the latest. If it is newer than yours, a
+  message in the window links to it. The app never downloads or installs anything.
+- The request contains only the app's name and version. It times out after 5 seconds, and the app does not wait for
+  it. Drafts and pre-releases are not offered.
+- This is on unless you turn it off: on the Analyzer page, under New releases, set Check at startup to Off. With
+  `--headless`, or if the setting can't be read, GitHub is not asked. This applies to a checkout too.
+
+**Uninstall Timbrescope**
+
+- The installed app has this command in the Timbrescope menu. A message lists the full path of everything that will be
+  moved to the Trash or will stay. With Keep my settings selected (the default), only the app and its temporary files
+  are moved.
+- Your projects are never touched. Nothing is deleted until you empty the Trash.
+- Timbrescope checks everything first. If it can't be uninstalled, nothing is moved, and a message says why and what
+  to do. Examples are a running measurement, an audio device that is still held, another copy of Timbrescope that is
+  running, or a project in one of the folders.
+- Only items listed in the message are moved. The app and the settings folder are moved only if they were not replaced
+  after you chose Uninstall. The settings folder stays if it contains a file that Timbrescope did not create. In the
+  `recipes` folder, this applies to any file that is not a sequence.
+- Scripts and API requests can't uninstall the app.
+
+**Also changed, in a checkout too**
+
+- The app now opens even if its preferences file is damaged. A copy of the damaged file is saved as
+  `prefs.unreadable.json`, the defaults are used, and Check at startup is off until you turn it on again. If that copy
+  can't be made, the damaged file is left alone. Changes to preferences are then refused, and the message says why.
+- If the app can't use its projects folder, a message says so. If macOS blocks access to the Documents folder, the
+  message says where to allow it.
+- `scripts/make_app.py` replaces only a Timbrescope.app that it made itself. Before, it would have deleted an
+  installed app in the same folder.
+
+**For API users**
+
+- The state has new fields: `newRelease` (`{version, url, have}` or `null`), `app.installed`, and `app.slow` (a
+  message or `null`).
+- The preferences have the new field `checkForRelease`, which `PATCH /api/v1/prefs` and `set_prefs` in the Python
+  client can change. It takes effect at the next start.
+- While the installed app is being uninstalled, every request but `GET /api/v1` is refused with 409 `busy`.
+- On a Mac without Python, the installed app can run the client:
+  `/Applications/Timbrescope.app/Contents/MacOS/Timbrescope -m app.client status`.
+
+**Building the image.** `scripts/make_installer.py` builds it from a clean checkout, and `scripts/check_installer.py`
+takes the app out of the finished image, starts it without a window and measures with it. docs/testing.md has every
+step. The image comes with a build record that names the commit and each part, with its version and checksum.
+
+**Known limits**
+
+- There is no image for Macs with an Intel processor.
+- The image is built for macOS 13.3, but it has been started only on macOS 27.
+- The installed app has been tried only in demo mode, on the Mac that built it. It has not been tried on a Mac that
+  never had Timbrescope, with a QA403, or with an audio device.
+- Its window has not been checked by a person yet, and nobody has chosen Uninstall Timbrescope from its menu.
+  Uninstalling has been tested only with a test home folder and a test Trash folder.
+- An installed app and a checkout on the same Mac use the same settings, in `~/.timbrescope`. If you clear Keep my
+  settings when you uninstall, the checkout loses them too.
+- macOS may write a few small files again as the app quits: the app's preferences file and some nearly empty window
+  folders. They hold none of your work, and you can move them to the Trash yourself.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 14,204 tests passed, 8 were skipped as expected, and all 14 parts of the
+window's self-test passed. Three more tests failed because the explanation under Check at startup was longer than the
+window allows: it was shortened, and they passed when run again.
+
 ## Version 0.76.0, 30 December 2026: corrected loop gain margins, and level checks before the relock and path tones
 
 Some phase and gain margins of a feedback loop were wrong. They are now corrected. Where a margin can't be found, the
