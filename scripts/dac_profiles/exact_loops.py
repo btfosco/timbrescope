@@ -226,8 +226,15 @@ def _at(poly: Sequence[Decimal], w: Cx) -> Cx:
 
 def _roots(poly: Sequence[Decimal]) -> List[Cx]:
     """Every root of a monic polynomial by the Durand-Kerner iteration, from points on a circle of the roots' mean
-    size."""
+    size. Roots at zero (z = 1) are taken off first: they would make that size zero."""
+    poly = list(poly)
+    none = []
+    while len(poly) > 1 and poly[-1] == 0:
+        poly.pop()
+        none.append((Decimal(0), Decimal(0)))
     n = len(poly) - 1
+    if n == 0:
+        return none
     size = float(abs(poly[-1])) ** (1.0 / n)
     z = [(Decimal(size * math.cos(2 * math.pi * k / n + 0.4)), Decimal(size * math.sin(2 * math.pi * k / n + 0.4)))
          for k in range(n)]
@@ -242,7 +249,7 @@ def _roots(poly: Sequence[Decimal]) -> List[Cx]:
             z[i] = (z[i][0] - t[0], z[i][1] - t[1])
             moved = max(moved, abs(t[0]) + abs(t[1]))
         if moved < Decimal(10) ** -(DIGITS - 10) * Decimal(size):
-            return z
+            return z + none
     raise RuntimeError("the roots of the loop's characteristic polynomial were not found")
 
 

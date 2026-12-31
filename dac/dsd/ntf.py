@@ -46,7 +46,7 @@ DC_ZERO_TOL = 1e-9
 # Above DSD256 a loop's zeros and poles all lie within about 0.01 of z = 1, and the eigenvalues of its matrices as they
 # stand lose them (the seventh-order loop's poles come out 0.3 % of p - 1 off at DSD512 and 9 % at DSD1024, measured
 # against 60-digit arithmetic). A chain loop whose poles stand less than this from z = 1 in sum is solved in the
-# shifted, scaled variable instead (_shifted_eigenvalues), good to 1e-11 there. The sum is 0.126 and 0.099 for the
+# shifted, scaled variable instead (_shifted_eigenvalues), good to 1e-12 there. The sum is 0.126 and 0.099 for the
 # DSD256 loops and 0.069 or less from DSD512 on, so every loop up to DSD256 is read as it always was, digit for digit.
 CROWDED = 0.08
 
@@ -95,7 +95,7 @@ def _shifted_eigenvalues(m: np.ndarray, r: float) -> np.ndarray:
     its states as they are."""
     n = m.shape[0]
     k = np.arange(n)
-    scaled = (m - np.eye(n)) * float(r) ** (k[None, :] - k[:, None] - 1.0)
+    scaled = (m - np.eye(n)) * float(r) ** (k[:, None] - k[None, :] - 1.0)      # (the ones under the diagonal stay ones)
     return 1.0 + float(r) * np.linalg.eigvals(scaled)
 
 

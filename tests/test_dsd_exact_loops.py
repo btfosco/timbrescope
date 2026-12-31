@@ -3,7 +3,9 @@ from their rounded coefficients; the double-precision way of the first twelve sh
 dac.dsd.ntf reads at those rates held to the 60-digit ones."""
 import importlib
 import sys
+from decimal import localcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -63,10 +65,69 @@ def test_a_design_above_dsd256_has_the_wanted_poles_and_noise_with_its_rounded_c
     wanted = ex.poles(loop)
     zeros, poles, k = NT.ntf_zpk(loop)
     for w in wanted:
-        assert np.min(np.abs((poles - 1.0) - w)) < 1e-9 * abs(w)
+        assert np.min(np.abs((poles - 1.0) - w)) < 1e-12 * abs(w)
     f = np.sort(np.abs(np.angle(zeros))) * rate / (2 * np.pi)
     assert f[0] < 1e-6 and np.allclose(f[1::2], d["zeros_hz"], atol=0.06)
     assert k == 1.0 and NT.accept_loop(loop) == (True, []) and NT.has_dc_zero(loop)
+
+
+TODAY = (2822400, 3072000, 5644800, 6144000, 11289600, 12288000)
+EVERY = [(n, r) for n in ("quiet", "high-level") for r in TODAY + NEW_RATES]
+
+
+def _loop(name, rate):
+    return P.to_measure(name, rate).loop
+
+
+def _open(loop):
+    """The loop with its quantiser's path cut: its poles are the zeros of the noise transfer function."""
+    return SimpleNamespace(c=(0.0,) * loop.order, g=loop.g)
+
+
+@pytest.mark.parametrize("name, rate", EVERY)
+def test_the_shifted_roots_are_the_exact_ones_at_every_rate(mods, monkeypatch, name, rate):
+    """Every state on one scale: the ones under the diagonal of the loop's matrix stay ones."""
+    ex, loop = mods["exact_loops"], _loop(name, rate)
+    a, _, by, c = NT.chain_state_space(loop)
+    closed = a + np.outer(by, c)
+    r = float(loop.order - np.trace(closed)) / loop.order
+    solved, eigvals = [], np.linalg.eigvals
+    monkeypatch.setattr(np.linalg, "eigvals", lambda m: solved.append(m) or eigvals(m))
+    for m, exact in ((closed, ex.poles(loop)), (a, ex.poles(_open(loop)))):
+        got = list(NT._shifted_eigenvalues(m, r) - 1.0)
+        for w in exact:
+            best = min(got, key=lambda v: abs(v - w))
+            got.remove(best)
+            assert abs(best - w) < 1e-12 * max(abs(w), r)
+    for m in solved:
+        assert np.allclose(np.diag(m, -1), 1.0, rtol=1e-12) and np.max(np.abs(m)) < 100.0
+
+
+@pytest.mark.parametrize("name, rate", EVERY)
+def test_the_transfer_functions_are_the_exact_ones_through_the_band_and_at_the_zeros(mods, name, rate):
+    """The renderer divides its input by the signal transfer, and the checks set noise against the noise transfer: both
+    are solved from the loop's matrices as they stand. Held to 70-digit arithmetic on the loop's own coefficients."""
+    ex, loop = mods["exact_loops"], _loop(name, rate)
+    zeros = [0.0] + [2.0 * np.arcsin(np.sqrt(g) / 2.0) * rate / (2.0 * np.pi) for g in loop.g if g]
+    f = np.concatenate([np.geomspace(20.0, 20000.0, 31), zeros, [5e4, 1e5, 1e6, rate / 2.0]])
+    with localcontext() as ctx:
+        ctx.prec = 70
+        num, den = ([ex._decimal(v) for v in ex._characteristic(x)] for x in (_open(loop), loop))
+        want = []
+        for v in f:
+            h = ex._pi() * ex._decimal(float(v)) / rate
+            s, c = ex._sin(h), ex._cos(h)
+            w = (-2 * s * s, 2 * s * c)                                 # exp(2 j h) - 1
+            q = ex._cx_over(ex._at(num, w), ex._at(den, w))
+            want.append((complex(float(q[0]), float(q[1])), complex(float(1 - q[0]), float(-q[1]))))
+    ntf, stf = (np.array(v) for v in zip(*want))
+    got_n, got_s = NT.ntf_of(loop, f, rate), NT.stf_of(loop, f, rate)
+    band = slice(0, 31)
+    # (b0 is 1, so the signal's transfer is 1 less the noise's)
+    assert np.max(np.abs(got_s[band] / stf[band] - 1.0)) < 5e-15
+    assert np.max(np.abs(got_n[band] - ntf[band])) < 5e-15 and np.max(np.abs(got_n[31:31 + len(zeros)])) < 5e-15
+    assert np.max(np.abs(20.0 * np.log10(np.abs(got_n[band] / ntf[band])))) < 1e-6
+    assert np.max(np.abs(got_n[-4:] / ntf[-4:] - 1.0)) < 1e-12
 
 
 def test_a_design_that_rounds_to_another_filter_is_not_printed(mods, monkeypatch):
