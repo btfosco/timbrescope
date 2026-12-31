@@ -2424,6 +2424,7 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
             _live_or_refuse(stream)                  # [design 4.2] step 9: read back at the end of every reading
             if isinstance(part.sent, _M.DsdStream):
                 _keep_sent(part.sent)
+                part.sent = _RUN.let_bits_go(part.sent)      # (the run is analysed from the kept ones, or made again)
             if plan.name.startswith("stab:"):
                 start = _first_frame(part, rate)
                 if stab0 is None:
@@ -2651,6 +2652,14 @@ def _sent_of(plan: Plan, cache_dir) -> Any:
     return _S.make(plan.spec)
 
 
+def _let_go(out: List[Any]) -> None:
+    """A set's DSD streams in hand, [(entry, sent)] or None for a part it lacks: the latest as far as the analysis keeps
+    them (dac.run.STREAMS_KEEP_BYTES), the ones before without their bits, which are in their files."""
+    sents = [None if x is None else x[1] for x in out]
+    for i in _RUN.streams_past(sents):
+        out[i] = (out[i][0], _RUN.let_bits_go(sents[i]))
+
+
 def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                  relay: Optional[float] = None) -> Tuple[Any, List[Tuple[Any, Any]]]:
     """Each plan written as a numbered file with its header (dac.sink.files: a FileSink stream's play); the files hold
@@ -2686,6 +2695,7 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                                     settle_s=0.0 if plan.spec.fmt == "dsd" else settle,
                                     relay_s=relay_s(None) if relay is None else relay)
                 out.append((entry, sent))
+                _let_go(out)
         except BaseException:
             sink.rollback()
             raise
@@ -2747,6 +2757,7 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
                     plan.pilots or (weak and weak_tone(sent, plan.seconds, capture))):
                 break
             out.append((e, sent))
+            _let_go(out)
         else:
             if not any(x is not None for x in out):
                 continue

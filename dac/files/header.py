@@ -179,35 +179,46 @@ def _ramp(r: int) -> np.ndarray:
     return 0.5 - 0.5 * np.cos(np.pi * (np.arange(r) + 0.5) / r)
 
 
-def _tone(rate: int, f: float, start: int, stop: int, corr: complex) -> np.ndarray:
+_TONE_GROUP = 64          # a tone made in part begins and ends whole groups of this many frames from its start: more than
+                          # any vector unit's width, so its values are to the last bit those of the tone made whole
+
+
+def _tone(rate: int, f: float, start: int, stop: int, corr: complex, lo: Optional[int] = None,
+          hi: Optional[int] = None) -> np.ndarray:
     """A sine of unit peak at f Hz over frames [start, stop) of the header (phase from the header's frame 0, so the
     pilot is cos(2 pi f k / rate - pi/2)), its ends shaped by the raised cosine, times the correction `corr` (the
-    inverse of a loop's signal transfer, or 1)."""
-    k = np.arange(start, stop, dtype=np.float64)
+    inverse of a loop's signal transfer, or 1). With lo and hi, frames [lo, hi) of it."""
+    lo, hi = start if lo is None else int(lo), stop if hi is None else int(hi)
+    a = start + (lo - start) // _TONE_GROUP * _TONE_GROUP
+    b = min(stop, start - (start - hi) // _TONE_GROUP * _TONE_GROUP)
+    k = np.arange(a, b, dtype=np.float64)
     ph = 2.0 * np.pi * ((f * k) % rate) / rate          # the phase reduced before scaling: exact over long headers
     w = (np.exp(1j * ph) * corr).imag
     r = _ramp_frames(rate)
     up = _ramp(r)
-    w[:r] *= up
-    w[-r:] *= up[::-1]
-    return w
+    if a < start + r:
+        w[:start + r - a] *= up[a - start:b - start]
+    if b > stop - r:
+        c = max(a, stop - r)
+        w[c - a:] *= up[::-1][c - (stop - r):b - (stop - r)]
+    return w[lo - a:hi - a]
 
 
-def _wave(rate: int, symbols: Sequence[int], stf=None) -> np.ndarray:
-    """The header at unit peak (the pilot and the symbols; zero in the idle), float64 [n]. stf(f) gives the loop's
-    complex signal transfer at f, by which each tone is divided (DSD), or None."""
-    n = header_frames(rate)
-    x = np.zeros(n, dtype=np.float64)
+def _wave(rate: int, symbols: Sequence[int], stf=None, start: int = 0, stop: Optional[int] = None) -> np.ndarray:
+    """The header at unit peak (the pilot and the symbols; zero in the idle), float64 [n], or its frames [start, stop).
+    stf(f) gives the loop's complex signal transfer at f, by which each tone is divided (DSD), or None."""
+    stop = header_frames(rate) if stop is None else int(stop)
+    x = np.zeros(stop - start, dtype=np.float64)
 
     def corr(f):
         return 1.0 if stf is None else 1.0 / complex(stf(f))
 
-    p = _frames(PILOT_S, rate)
-    x[:p] = _tone(rate, PILOT_HZ, 0, p, corr(PILOT_HZ))
-    for j, s in enumerate(symbols):
-        a, b = symbol_span(j, rate)
-        f = TONES_HZ[int(s)]
-        x[a:b] = _tone(rate, f, a, b, corr(f))
+    tones = [(PILOT_HZ, 0, _frames(PILOT_S, rate))]
+    tones += [(TONES_HZ[int(s)], *symbol_span(j, rate)) for j, s in enumerate(symbols)]
+    for f, a, b in tones:
+        lo, hi = max(a, start), min(b, stop)
+        if lo < hi:
+            x[lo - start:hi - start] = _tone(rate, f, a, b, corr(f), lo, hi)
     return x
 
 
@@ -260,8 +271,8 @@ def header_dsd(number: int, rate: int, profile: Union[str, Any] = "quiet", seed:
     when an early integrator clipped (it never should at this level) [design 5.5]. -20 dB SA-CD is a sine of peak
     0.05 of full modulation [SA-CD Part 2 D.2]."""
     from dac.dsd import ntf as _NT
+    from dac.dsd import pieces as _PC
     from dac.dsd import profiles as _P
-    from dac.dsd.modulate import modulate
     from dac.dsd.reference import Dither, MASK64
     n_ = _number(number)
     rate = int(rate)
@@ -277,10 +288,13 @@ def header_dsd(number: int, rate: int, profile: Union[str, Any] = "quiet", seed:
     def stf(f):
         return _NT.stf_of(loop, np.array([float(f)]), rate)[0]
 
-    x = _wave(rate, header_symbols(n_), stf) * _L.amp_of_sacd(PILOT_DBFS)
-    bits = np.empty((x.size, 2), dtype=np.uint8)
+    symbols, amp = header_symbols(n_), _L.amp_of_sacd(PILOT_DBFS)
+    n = header_frames(rate)
+    bits = np.empty((n, 2), dtype=np.uint8)
     for c in range(2):
-        r = modulate(x, loop, Dither(prof.dither.pp, _dsd_seed(seed, n_, c) & MASK64))
+        # made and modulated in pieces: 2.3 s of DSD1024 is 0.9 GB as numbers
+        r = _PC.modulate(lambda a, b: _wave(rate, symbols, stf, a, b) * amp, n, loop,
+                         Dither(prof.dither.pp, _dsd_seed(seed, n_, c) & MASK64))
         if any(v > 0 for v in list(r.clips)[:prof.early]):
             raise SignalRefused("unstable", f"The {prof.name} profile's loop clipped an early integrator in the "
                                             "header: it is not issued.", profile=prof.name, rate=rate)

@@ -703,16 +703,15 @@ class FileSink(Sink):
         body = np.ascontiguousarray(stream.bits[cut:], dtype=np.uint8)
         number = self._number()
         head = _H.header_dsd(number, rate, stream.profile, int(stream.spec.seed))
-        data = np.vstack([head, body])
         label = name or stream.spec.kind
         container = self.dsd_container
         path = self._path_for(number, label, "dsf" if container == "dsf" else "dff")
         staged, published = self._staged(), False
         try:
             if container == "dsf":
-                _DSF.write_dsf(staged, data, rate)
+                _DSF.write_dsf(staged, [head, body], rate)
             else:
-                _DSDIFF.write_dsdiff(staged, data, rate)
+                _DSDIFF.write_dsdiff(staged, [head, body], rate)
             self._made[path.name] = _publish(staged, path)
             published = True
             if cut:
@@ -723,7 +722,7 @@ class FileSink(Sink):
                               _M.digest(stream.spec, stream.bits), frames_digest=_M.digest(stream.spec, body),
                               file_digest=file_digest(path), spec=stream.spec.to_json(), seconds=reading,
                               format=format_words(container, rate, 1), container=container, rate=rate, bits=1,
-                              signal_bits=1, frames=int(data.shape[0]), header_frames=h,
+                              signal_bits=1, frames=int(h + body.shape[0]), header_frames=h,
                               signal_at=h + int(stream.lead) - cut, signal_frames=int(body.shape[0]),
                               as_sent=_M._plain(stream.figures), notes=tuple(notes))
             self._keep(entry)

@@ -30,9 +30,10 @@ from typing import Tuple
 
 import numpy as np
 
-from dac.files.dop import as_bits, check_rate
+from dac.files.dop import bit_pieces, check_rate
 
 BLOCK = 4096
+PIECE_BLOCKS = 128                 # blocks of each channel packed at a time (the program's own)
 DSD_CHUNK = 28
 FMT_CHUNK = 52
 DATA_HEAD = 12
@@ -44,18 +45,13 @@ _TYPE_CHANNELS = {1: 1, 2: 2, 3: 3, 4: 4, 5: 4, 6: 5, 7: 6}
 
 
 def write_dsf(path, bits: np.ndarray, rate: int) -> int:
-    """Write 1-bit DSD [n, channels] (one or two channels, any n) at `rate` hertz as a DSF file; returns its size."""
-    b = as_bits(bits, max_channels=2)
+    """Write 1-bit DSD [n, channels] (one or two channels, any n) at `rate` hertz as a DSF file; returns its size. The
+    bits may be a list of arrays that follow one another (a header and its signal). Written PIECE_BLOCKS at a time."""
+    n, ch, pieces = bit_pieces(bits, PIECE_BLOCKS * BLOCK * 8)
     rate = check_rate(rate, "the DSD")
-    n, ch = b.shape
     per_channel = -(-n // 8)                                   # bytes holding n bits
     blocks = -(-per_channel // BLOCK)
-    plane = np.zeros((ch, blocks * BLOCK), dtype=np.uint8)
-    if n:
-        # packbits leaves the unused high bits of a last partial byte zero.
-        plane[:, :per_channel] = np.packbits(b.T, axis=1, bitorder="little")
-    body = plane.reshape(ch, blocks, BLOCK).transpose(1, 0, 2).tobytes()   # block by block, channel by channel
-    data_size = DATA_HEAD + len(body)
+    data_size = DATA_HEAD + ch * blocks * BLOCK
     total = DSD_CHUNK + FMT_CHUNK + data_size
     head = (b"DSD " + struct.pack("<QQQ", DSD_CHUNK, total, 0)
             + b"fmt " + struct.pack("<QIIIIIIQII", FMT_CHUNK, 1, 0, _CHANNEL_TYPE[ch], ch, rate, 1, n, BLOCK, 0)
@@ -63,7 +59,12 @@ def write_dsf(path, bits: np.ndarray, rate: int) -> int:
     assert len(head) == DSD_CHUNK + FMT_CHUNK + DATA_HEAD
     with open(os.fspath(path), "wb") as fh:
         fh.write(head)
-        fh.write(body)
+        for b in pieces:
+            got = np.packbits(b.T, axis=1, bitorder="little")  # the unused high bits of a last partial byte stay zero
+            k = -(-got.shape[1] // BLOCK)
+            plane = np.zeros((ch, k * BLOCK), dtype=np.uint8)
+            plane[:, :got.shape[1]] = got
+            fh.write(plane.reshape(ch, k, BLOCK).transpose(1, 0, 2).tobytes())   # block by block, channel by channel
     return total
 
 

@@ -117,6 +117,26 @@ def _pm1(bits_ch) -> np.ndarray:
     return x
 
 
+def _one_channel(bits_ch) -> np.ndarray:
+    """One channel as given, held to what _pm1 takes: the long readings turn it into numbers a stretch at a time (as
+    float64 a second of DSD1024 is 0.4 GB)."""
+    a = np.asarray(bits_ch)
+    if a.ndim != 1:
+        raise ValueError(f"one channel: a one-dimensional array, not of shape {a.shape}")
+    if a.dtype.kind in "bu":
+        if a.size and int(a.max()) > 1:
+            raise ValueError("bits must be 0 or 1")
+        return a
+    return _pm1(a)
+
+
+def _mean(a: np.ndarray) -> float:
+    """The mean of _pm1(a): whole numbers add up exactly, so of bits it is a count of the ones."""
+    if a.dtype.kind in "bu":
+        return float((2 * int(np.count_nonzero(a)) - a.size) / a.size)
+    return float(np.mean(a))
+
+
 def _ones(bits_ch) -> np.ndarray:
     """One channel as 0/1 integers (a float stream is read by its sign, >= 0 as a one)."""
     a = np.asarray(bits_ch)
@@ -337,7 +357,7 @@ def long_term_db(bits_ch: np.ndarray, rate: int) -> float:
     second) of the power after the [design 9.2] low-pass, stepped in blocks of LONG_TERM_STEP_S (the program's own
     measure). A stream shorter than a second is read as one mean over its whole length. -inf for a stream with no
     power."""
-    x = _pm1(bits_ch)
+    x = _one_channel(bits_ch)
     rate = float(rate)
     if x.size == 0:
         raise ValueError("an empty stream has no level")
@@ -362,13 +382,31 @@ def above_band_spectrum(bits_ch: np.ndarray, rate: int) -> _S.Spec:
     5.5 "How, above it"]: blocks of the power of two that gives bins of ABOVE_BIN_HZ or finer (fewer when the stream
     is shorter), 50 % overlap [Heinzel 2002, §C.4, Table 2], no detrending (the +-1 stream's whole power stays,
     9.03 dB SA-CD)."""
-    x = _pm1(bits_ch)
+    x = _one_channel(bits_ch)
     n = 1 << int(math.ceil(math.log2(max(2.0, float(rate) / ABOVE_BIN_HZ))))
     while n > len(x) and n > 2:
         n >>= 1
     if len(x) < 2:
         raise ValueError("a stream of two samples or more")
-    return _S.power_average(x, float(rate), n, "hann", ABOVE_OVERLAP, detrend="none")
+    return _power_average(x, float(rate), n)
+
+
+def _power_average(a: np.ndarray, fs: float, n: int) -> _S.Spec:
+    """dac.spectra.power_average(_pm1(a), fs, n, "hann", ABOVE_OVERLAP, detrend="none") with only the blocks in hand
+    turned into numbers: the same blocks transformed together and added in the same order, so the same figures to the
+    last bit."""
+    w = _S._window_of("hann", n)
+    s2 = float(np.mean(w * w))
+    hop = _S._hop(n, ABOVE_OVERLAP)
+    m = 1 + (len(a) - n) // hop
+    acc = np.zeros(n // 2 + 1)
+    per = max(1, _S._CHUNK // n)
+    for b0 in range(0, m, per):
+        k = np.arange(b0, min(m, b0 + per)) - b0
+        x = _pm1(a[b0 * hop:(b0 + int(k[-1])) * hop + n])
+        blk = x[(k * hop)[:, None] + np.arange(n)[None, :]]
+        acc += _S._one_sided(np.fft.rfft(blk * w, axis=1), n, s2).sum(axis=0)
+    return _S._make(acc / m, fs, n, "hann", _S.nbw_bins(w), m, _S.effective_averages(w, hop, m))
 
 
 def out_rate_for(rate: int, band_hi: float) -> int:
@@ -473,14 +511,15 @@ def in_band_split(bits_ch: np.ndarray, rate: int, *, tone_hz: Optional[float] = 
     so each line of fit_hz under half the decimated rate is fitted to the decimated record and taken off before the
     window, and its power is given apart [design 5.5; AES17 5.2.8]; the spectrum is then of what is left. An "exact"
     spectrum holds every line on its own bin and comes back whole, with no lines apart."""
-    x = _pm1(bits_ch)
+    from dac.dsd import pieces as _PC                  # (it reads this module)
+    x = _one_channel(bits_ch)
     lo, hi = float(band[0]), float(band[1])
     if not 0.0 <= lo < hi:
         raise ValueError(f"band {lo!r} to {hi!r} Hz")
     rate = int(rate)
     fo = out_rate_for(rate, hi)
     m = rate // fo
-    y = decimate(x, rate, fo)
+    y = _PC.decimate(x, rate, fo)
     e = edge_samples(rate, fo)
     use = y[e:len(y) - e]
     if period and period > 0:
@@ -622,7 +661,8 @@ def _in_band(x: np.ndarray, rate: int, tone_hz, period: int, band,
 
 def _channel_figures(ch: np.ndarray, rate: int, tone_hz, period: int, band,
                      lines_hz: Sequence[float] = ()) -> Dict[str, Any]:
-    x = _pm1(ch)
+    from dac.dsd import pieces as _PC                  # (it reads this module)
+    x = _one_channel(ch)
     ib = _in_band(x, rate, tone_hz, period, band, lines_hz)
     sp = above_band_spectrum(x, rate)
     half = rate / 2.0
@@ -630,7 +670,7 @@ def _channel_figures(ch: np.ndarray, rate: int, tone_hz, period: int, band,
     for name, lo, hi in BANDS_HZ:
         bands[name] = db_sacd(_S.band_power(sp, lo, half if hi is None else min(hi, half)))
     hf = db_sacd(_S.band_power(sp, HF_BAND_HZ[0], min(HF_BAND_HZ[1], half)))
-    peak = modulation_peak(ch)
+    peak = _PC.modulation_peak(ch)
     lt = long_term_db(x, rate)
     lt = None if not math.isfinite(lt) else lt
     return {
@@ -646,7 +686,7 @@ def _channel_figures(ch: np.ndarray, rate: int, tone_hz, period: int, band,
         "toneDbSacd": ib["toneDbSacd"],
         "thdDb": ib["thdDb"],
         "harmonics": ib["harmonics"],
-        "meanDc": float(np.mean(x)),
+        "meanDc": _mean(x),
         "limitsOk": {"peakModulation": bool(peak <= _T.DSD_MOD_LIMIT + 1e-12),
                      "longTerm": bool(lt is None or lt <= _T.DSD_LONG_TERM_DB),
                      "hf40to100": bool(hf is None or hf <= HF_LIMIT_DB_SACD)},

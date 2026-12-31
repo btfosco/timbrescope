@@ -51,6 +51,34 @@ def as_bits(bits, max_channels: int = 8) -> np.ndarray:
     return b.astype(np.uint8, copy=False)
 
 
+def bit_pieces(bits, step: int, max_channels: int = 2):
+    """(samples, channels, pieces) of DSD bits given as one array or as a list of arrays that follow one another:
+    `pieces` gives them as as_bits does, `step` samples at a time (the last what is left), so a writer never holds the
+    whole again beside them."""
+    parts = [as_bits(b, max_channels) for b in (bits if isinstance(bits, (list, tuple)) else [bits])]
+    ch = parts[0].shape[1] if parts else 0
+    if not parts or any(p.shape[1] != ch for p in parts):
+        raise ValueError("the stretches of a DSD stream have the same channels")
+    n = sum(p.shape[0] for p in parts)
+
+    def pieces():
+        held, size = [], 0
+        for p in parts:
+            at = 0
+            while at < p.shape[0]:
+                take = p[at:at + step - size]
+                held.append(take)
+                at += take.shape[0]
+                size += take.shape[0]
+                if size == step:
+                    yield held[0] if len(held) == 1 else np.concatenate(held)
+                    held, size = [], 0
+        if size:
+            yield held[0] if len(held) == 1 else np.concatenate(held)
+
+    return n, ch, pieces()
+
+
 def check_rate(rate, what: str = "the sample") -> int:
     """A rate in hertz that fits the 32-bit fields of every format here, or ValueError."""
     if isinstance(rate, bool) or not isinstance(rate, (int, np.integer, float)) \

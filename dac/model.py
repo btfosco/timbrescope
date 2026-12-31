@@ -407,7 +407,7 @@ class DsdStream:
                 "counts": _plain(self.counts), "figures": _plain(self.figures), "digest": self.digest}
 
 
-def _digest_bytes(spec: SignalSpec, data: np.ndarray) -> bytes:
+def _digest_bytes(spec: SignalSpec, data: np.ndarray) -> np.ndarray:
     # One fixed type per kind of data, so the digest is of the values, not of how they happen to be held (the frames
     # are int32, the quantiser gives int64): DSD bits as unsigned bytes, PCM codes as little-endian int32 (every word
     # length up to 32 bits fits), anything else as little-endian float64.
@@ -419,7 +419,8 @@ def _digest_bytes(spec: SignalSpec, data: np.ndarray) -> bytes:
             raise ValueError(f"{spec.fmt} data holds values outside {dtype.name}")
     else:
         dtype = np.dtype("<f8")
-    return np.ascontiguousarray(a, dtype=dtype).tobytes()
+    # the bytes themselves, not a copy of them: a DSD1024 stream is 98 MB a second
+    return np.ascontiguousarray(a, dtype=dtype).reshape(-1).view(np.uint8)
 
 
 def digest(spec: SignalSpec, data: np.ndarray) -> str:

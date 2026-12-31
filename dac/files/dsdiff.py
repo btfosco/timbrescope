@@ -28,9 +28,10 @@ from typing import Tuple
 
 import numpy as np
 
-from dac.files.dop import as_bits, check_rate
+from dac.files.dop import bit_pieces, check_rate
 
 VERSION = 0x01050000
+PIECE_SAMPLES = 1 << 22             # samples of each channel packed at a time, whole bytes (the program's own)
 _IDS = {1: [b"C000"], 2: [b"SLFT", b"SRGT"]}
 _CMPR_NAME = b"not compressed"
 
@@ -45,25 +46,26 @@ def _counted(text: bytes) -> bytes:
 
 def write_dsdiff(path, bits: np.ndarray, rate: int) -> int:
     """Write 1-bit DSD [n, channels] (one or two channels, n a multiple of 8: whole channel bytes,
-    [DSDIFF 1.5 §3.3]) as a DSDIFF file; returns its size."""
-    b = as_bits(bits, max_channels=2)
+    [DSDIFF 1.5 §3.3]) as a DSDIFF file; returns its size. The bits may be a list of arrays that follow one another (a
+    header and its signal). Written PIECE_SAMPLES at a time."""
+    n, ch, pieces = bit_pieces(bits, PIECE_SAMPLES)
     rate = check_rate(rate, "the DSD")
-    n, ch = b.shape
     if n % 8:
         raise ValueError(f"DSDIFF holds whole bytes of each channel: {n} bits per channel isn't a multiple of 8")
-    # [n/8, ch] bytes, most significant bit first, then interleaved byte by byte [DSDIFF 1.5 §3.3].
-    sound = np.packbits(b.reshape(n // 8, 8, ch), axis=1, bitorder="big").reshape(n // 8, ch).tobytes()
+    sound = n // 8 * ch                                        # its size in bytes
     prop = (b"SND "
             + _chunk(b"FS  ", struct.pack(">I", rate))
             + _chunk(b"CHNL", struct.pack(">H", ch) + b"".join(_IDS[ch]))
             + _chunk(b"CMPR", b"DSD " + _counted(_CMPR_NAME)))
     head = b"DSD " + _chunk(b"FVER", struct.pack(">I", VERSION)) + _chunk(b"PROP", prop)
-    tail = b"\0" if len(sound) & 1 else b""
-    form = len(head) + 12 + len(sound) + len(tail)
+    tail = b"\0" if sound & 1 else b""
+    form = len(head) + 12 + sound + len(tail)
     with open(os.fspath(path), "wb") as fh:
         fh.write(b"FRM8" + struct.pack(">Q", form) + head)
-        fh.write(b"DSD " + struct.pack(">Q", len(sound)))
-        fh.write(sound)
+        fh.write(b"DSD " + struct.pack(">Q", sound))
+        for b in pieces:
+            # [n/8, ch] bytes, most significant bit first, then interleaved byte by byte [DSDIFF 1.5 §3.3].
+            fh.write(np.packbits(b.reshape(-1, 8, ch), axis=1, bitorder="big").reshape(-1, ch).tobytes())
         fh.write(tail)
     return 12 + form
 

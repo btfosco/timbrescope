@@ -133,6 +133,9 @@ ALIGN_SIGN_TIE = 0.01
 # the wait for it gives up when half of DSD_WAIT_S has passed after the lead. The program's own choices.
 DSD_WAIT_S = 3.0
 DSD_SPARE_S = 0.3
+# The bits of DSD streams a run, or a set of test files, has done with are held as far as this, the latest first: as much
+# as the analysis keeps of them (app.dacanalyse.SENT_KEEP_BYTES).
+STREAMS_KEEP_BYTES = 256 << 20
 # [design 7.2 item 1]: a record that overloads is taken again one range up, at most this many times.
 RECORD_TRIES = len(_T.RANGES_DBV)
 # The wait for the input to settle (Runner._reading_record; the program's own rule). A record of a reading starts at
@@ -290,6 +293,45 @@ def reading_periods(seconds: float, sent: Any) -> Tuple[int, float]:
     if _CO.method_for(_kind(sent)) == "period-average":
         k = max(k, 2)
     return k, k * ps
+
+
+class BitsLetGo:
+    """In place of a DSD stream's bits once a run no longer needs them: their shape. A second of stereo DSD1024 is 98 MB,
+    and what is still asked of a stream that has been written or played is its description, lines and figures. Asked for
+    the bits themselves it raises, so nothing is ever read as silence."""
+
+    def __init__(self, shape: Tuple[int, ...]):
+        self.shape = tuple(int(n) for n in shape)
+
+    def __len__(self) -> int:
+        return self.shape[0]
+
+    def __array__(self, *_a: Any, **_k: Any):
+        raise ValueError("this DSD stream's bits are no longer held: render it again (dac.dsd.render)")
+
+    def __getitem__(self, _k: Any):
+        return self.__array__()
+
+
+def let_bits_go(stream: Any) -> Any:
+    """The same stream without its bits (BitsLetGo); anything but a DSD stream as it is."""
+    if not isinstance(stream, _M.DsdStream) or isinstance(stream.bits, BitsLetGo):
+        return stream
+    return dataclasses.replace(stream, bits=BitsLetGo(np.shape(stream.bits)))
+
+
+def streams_past(streams: Sequence[Any], most: int = STREAMS_KEEP_BYTES) -> List[int]:
+    """Which of `streams` (the oldest first) are to be let go so that the bits held are `most` bytes at most: the
+    oldest, and never the newest."""
+    held = [(i, int(np.asarray(s.bits).nbytes)) for i, s in enumerate(streams)
+            if isinstance(s, _M.DsdStream) and not isinstance(s.bits, BitsLetGo)]
+    total, out = sum(n for _, n in held), []
+    for i, n in held[:-1]:
+        if total <= most:
+            break
+        out.append(i)
+        total -= n
+    return out
 
 
 def record_frames(seconds: float, sent: Any, fs: int) -> int:
@@ -827,13 +869,17 @@ class Runner:
     # -- signals
     def sent(self, spec: _M.SignalSpec, *, seconds: Optional[float] = None) -> Any:
         """The signal as sent: a PcmSignal (dac.signals.make) or, for fmt "dsd", a DsdStream rendered with `seconds`
-        of signal (dac.dsd.render.render; default what one capture of a 1.4 s reading needs). Cached."""
+        of signal (dac.dsd.render.render; default what one capture of a 1.4 s reading needs). Cached, of DSD streams the
+        latest as far as STREAMS_KEEP_BYTES holds them."""
         if spec.fmt == "dsd":
             secs = float(seconds) if seconds is not None else self._dsd_seconds.get(spec.key(), self._dsd_default())
             key = (spec.key(), secs)
             if key not in self._sent:
                 from dac.dsd import render as _R
                 self._sent[key] = _R.render(spec, seconds=secs, cache_dir=self.dsd_cache_dir)
+                keys = list(self._sent)          # an earlier part's stream is made again if it is asked for again
+                for i in streams_past(list(self._sent.values())):
+                    del self._sent[keys[i]]
             return self._sent[key]
         key = (spec.key(), None)
         if key not in self._sent:

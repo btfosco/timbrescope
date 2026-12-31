@@ -355,7 +355,8 @@ def clear_cache() -> None:
 
 def keep_sent(sent: Any) -> None:
     """Keep a DSD stream as sent (app.dacsource gives each it played), so analysing its run need not render it again."""
-    if not isinstance(sent, _M.DsdStream) or not sent.digest:
+    from dac.run import BitsLetGo
+    if not isinstance(sent, _M.DsdStream) or not sent.digest or isinstance(sent.bits, BitsLetGo):
         return
     _SENT[sent.digest] = sent
     _SENT.move_to_end(sent.digest)
