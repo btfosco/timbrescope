@@ -40,7 +40,7 @@ def _part(rate=44100, *, slip=0.0, at=1.0, seconds=2.0, hz=1000.0, period_s=0.1,
     kw = {"bits": 1, "fmt": "dsd"} if fmt == "dsd" else {}
     base = signals.make(spec("sine", 44100, freq=997.0, level=-1.0))
     sent = dataclasses.replace(base, lines=tuple(dataclasses.replace(ln, freq=hz) for ln in base.lines) if lines is None else lines)
-    fs = R.grid_rate(rate, capture_fs, kind="pcm")
+    fs = R.grid_rate(rate, capture_fs, kind=fmt)
     n = int(round(seconds * fs))
     t = np.arange(n) / fs
     both = []
