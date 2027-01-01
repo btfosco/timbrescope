@@ -198,18 +198,20 @@ const choose = async (gk, v) => { const e = $('#creator .cr-panels select[data-s
 @BOTH
 def test_every_setting_that_a_step_may_override_starts_with_the_project_s_value(an, W):
     """A pulldown whatever the number of its choices, first the project's present value in the setting's own words; any other entry,
-    the one that equals the project's too, states the value in the step, and Use project takes it out again."""
+    the one that equals the project's too, states the value in the step, and Use project takes it out again. (DSD transport is a
+    setting of an audio device alone: the project plays files here, so its pulldown is found in the step that states the device.)"""
     ctl, drive = an
     dac(ctl)
     keys = [f"dac.{k}" for k in RC.PROJECT_OWN["dac"] if k not in RC.NOT_IN_STEPS["dac"]]
     got = drive(PROJECT + """const out = {}, keys = %s;
-      for (const fmt of ['PCM', 'DSD']) { const c = await open({ name: 'a', steps: [{ meas: 'dac', settings: { dac: { format: fmt } } }] });
-        for (const gk of keys) { if (gk === 'dac.format' ? fmt === 'DSD' : !read(gk) || out[gk]) continue; if (gk === 'dac.format') await C.unset(0, 'dac', 'format'), await still(); const k = gk.split('.')[1], x = { before: read(gk) }; if (!x.before) continue;
+      for (const [fmt, more] of [['PCM', {}], ['DSD', {}], ['DSD', { source: 'Audio device' }]]) { const c = await open({ name: 'a', steps: [{ meas: 'dac', settings: { dac: Object.assign({ format: fmt }, more) } }] });
+        for (const gk of keys) { if (gk === 'dac.format' ? fmt === 'DSD' : !read(gk) || out[gk]) continue; if (gk === 'dac.format') await C.unset(0, 'dac', 'format'), await still(); const k = gk.split('.')[1], x = { before: read(gk), device: !!more.source }; if (!x.before) continue;
           const v = (x.before.options.slice(1).find((o) => o[1] === x.before.options[0][1].replace('Project · ', '')) || x.before.options[1])[0]; x.v = v; if (v === '*other') { await choose(gk, v); x.opened = read(gk); C.write(0, 'dac', k, '20'); await still(); QA.renderNow(); } else await choose(gk, v);
           x.after = read(gk); x.own = plain(c.draft.steps[0].settings); $$('#creator .cr-panels .own-line button').find((b) => b.dataset.k === k).click(); await still(); x.back = read(gk); x.gone = !((c.draft.steps[0].settings.dac || {})[k] !== undefined); out[gk] = x;
           if (gk === 'dac.format') { C.write(0, 'dac', 'format', 'PCM'); await still(); } } }
       const c = await open({ name: 'a', steps: [{ meas: 'gen', settings: { gen: { signal: 'File' } } }] }); out['gen.file'] = { before: read('gen.file') }; await choose('gen.file', '*other'); out['gen.file'].opened = read('gen.file'); C.write(0, 'gen', 'file', '/x/tone.wav'); await still(); out['gen.file'].after = read('gen.file'); C.close(true); return out;""" % json.dumps(keys), W)
     assert set(got) == set(keys) | {"gen.file"}, set(keys) - set(got)
+    assert [gk for gk, x in got.items() if x.get("device")] == ["dac.transport"]
     for gk, x in got.items():
         first = x["before"]["options"][0]
         assert first[0] == "*project" and first[1].startswith("Project · ") and x["before"]["at"] == "*project" and not x["before"]["away"] and x["before"]["line"] is None, (gk, x)
