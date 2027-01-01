@@ -54,6 +54,7 @@ from dac import text as _X
 from dac import thresholds as _T
 from dac.errors import NotBuilt, OpenRefused, Refused
 from dac import run as _RUN
+from dac.dsd.watch import asking as _asking
 from dac.run import Plan
 from dac.sink.base import DOP_CARRIER_MAX_HZ
 from dac.signals import exact as _EX
@@ -2302,10 +2303,12 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
     ctx.qa.limit_silent = True
     _streams_are_in(getattr(ctx, "dac_cache_dir", None))
     try:
-        if route == "Test files":
-            parts = _acquire_files(ctx, meas, d, ps, meta, characterisation, mains)
-        else:
-            parts = _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains)
+        # (a DSD signal takes up to minutes to make: a Stop is heard between its pieces too)
+        with _asking(ctx.check):
+            if route == "Test files":
+                parts = _acquire_files(ctx, meas, d, ps, meta, characterisation, mains)
+            else:
+                parts = _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains)
     except _RUN.InputOver as e:
         words = INPUT_OVER_FILES_WORDS if route == "Test files" else INPUT_OVER_DIRECT_WORDS
         if route == "Test files" and getattr(ctx, "dac_player", None) is not None:

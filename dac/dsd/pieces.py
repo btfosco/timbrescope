@@ -16,6 +16,7 @@ import numpy as np
 
 from dac.dsd import figures as _F
 from dac.dsd import reference as _R
+from dac.dsd import watch as _W
 from dac.dsd.reference import TRACE_BLOCK, ChainLoop, Dither, ModResult
 
 PIECE_SAMPLES = 1 << 22            # a piece: 32 MB of input. A whole number of trace blocks, and of any vector unit's
@@ -44,7 +45,8 @@ def modulate(source: Source, n: int, loop: ChainLoop, dither: Dither = Dither(),
              piece: int = PIECE_SAMPLES, native: Optional[bool] = None) -> ModResult:
     """dac.dsd.modulate.modulate for an input of n samples given by `source`, asked for in order in pieces of `piece`
     samples (a whole number of TRACE_BLOCK): the same bits, counts and trace. With keep_bits False the result's bits
-    are None and nothing of the run's length is held but the trace. `native` as dac.dsd.modulate has it."""
+    are None and nothing of the run's length is held but the trace. `native` as dac.dsd.modulate has it. Between two
+    pieces it is asked whether the run is still wanted (dac.dsd.watch)."""
     n, piece = int(n), int(piece)
     if n < 0:
         raise ValueError(f"a run has no fewer than 0 samples, not {n}")
@@ -54,6 +56,7 @@ def modulate(source: Source, n: int, loop: ChainLoop, dither: Dither = Dither(),
     bits = np.empty(n, dtype=np.uint8) if keep_bits else None
     at = 0
     while True:
+        _W.ask()
         end = min(n, at + piece)
         x = source(at, end)
         if np.shape(x) != (end - at,):
@@ -89,6 +92,7 @@ def decimate(bits_ch: np.ndarray, rate: int, out_rate: int, *, pass_hz: Optional
     e = _margin(rate, out_rate, p)
     out = np.empty(n)
     for a in range(0, n, piece):
+        _W.ask()
         b = min(n, a + piece)
         lo, hi = max(0, a - e), min(n, b + e)
         stop = len(bits_ch) if hi == n else hi * m

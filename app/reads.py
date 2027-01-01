@@ -17,6 +17,8 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from dac.dsd.watch import NotWanted, asking as _asking
+
 # what a read is for, as the state says it (the window words each one)
 PURPOSES = ("analysis", "spectrum", "axis", "zoom", "overlay")
 
@@ -45,6 +47,13 @@ class Read:
     def public(self) -> dict:
         return dict({"page": self.page, "run": self.run, "for": self.what, "state": self.state,
                      "since": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.since))}, **self.extra)
+
+
+def _wanted(read: Read) -> None:
+    """Asked between the pieces of a DSD signal a read makes again, which takes up to minutes (dac.dsd.watch): a read whose
+    place is taken gives it up, and the newer one starts."""
+    if read.superseded:
+        raise NotWanted("a newer read took this one's place")
 
 
 class Failed:
@@ -125,7 +134,8 @@ class Reads:
 
     def drop(self, slot) -> None:
         """What `slot` reads is no longer wanted (its run let go, its page shown otherwise): the read waiting ends at
-        once; the worker, which can't be stopped, stays known to the slot until it ends, its result dropped."""
+        once; the worker, which is stopped only while it makes a long DSD signal again (_wanted), stays known to the slot
+        until it ends, its result dropped."""
         w = self.waiting.pop(slot, None)
         if w is not None:
             w[0].superseded = True
@@ -171,7 +181,8 @@ class Reads:
                 r.state = "reading"
                 self.changed()
             try:
-                r.result = work()
+                with _asking(lambda: _wanted(r)):
+                    r.result = work()
             except BaseException as e:                 # noqa: BLE001  (said where the read is shown)
                 r.error = e
             gate = self.gate
