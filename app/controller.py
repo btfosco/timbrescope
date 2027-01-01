@@ -11037,7 +11037,7 @@ class Controller:
         failed = self._dac_failed_any(s)
         last = self._dac_last(s)
         newest = self._dac_newest_any(s)
-        if failed is not None and (newest is None or str(newest[1] or "") <= failed[0]):
+        if failed is not None and self._dac_made(s, newest) <= failed[0]:
             # the latest check for this DAC and format could not be made: an older one doesn't stand for it
             when = self._when_words(failed[0])
             return (f"the latest DAC check for “{dev}” at {fmt}" + (f", tried {when}," if when else "")
@@ -11046,25 +11046,29 @@ class Controller:
                     f"check again.")
         if checked_here:
             return None
-        if self._dac_newer_failed(newest, last):
-            last = newest                                # (as main: the newest check, made with the other wiring, failed)
-        made = self._dac_checked_otherwise(s) if last is None else None
+        stops = self._dac_stopped_by(s, newest, last)
+        made = self._dac_checked_otherwise(s) if last is None and not stops else None
         if made:
             return (f"this project's DAC check for “{dev}” at {fmt} was made {made}, so its maximum input level and the path aren't "
                     f"known for the DAC as set up now. Run the DAC check again as it is set up (POST /api/v1/dac/check), or "
                     f"put it before {ST.TITLES.get(m, m)} in the same job.")
-        if last is None:
+        if last is None and not stops:
             return (f"this project has no DAC check (the dac measurement) for “{dev}” at {fmt}, so its maximum input level and "
                     f"the path aren't known. Run the DAC check first (POST /api/v1/dac/check), or put it before "
                     f"{ST.TITLES.get(m, m)} in the same job.")
-        bad = self._dac_failed_paths(last[2])
-        if bad:
+        if stops and not stops[2]:
+            return (f"the last DAC check for “{dev}” at {fmt}, run {stops[0]}, is a recalculation with a part left out, and the run it "
+                    "was recalculated from can't be read, so the path isn't known. Run the DAC check again.")
+        if stops:
             # [design 6]: only "failed" stops a measurement, and a measurement that depends on the check stops with it.
             # Which check, and when, so the words can't read as a new finding (the owner, 26 November)
-            when = self._when_words(last[1])
-            return (f"the last DAC check for “{dev}” at {fmt}, run {last[0]}" + (f" of {when}" if when else "")
+            rid, made_at, bad, copy_id = stops
+            when = self._when_words(made_at)
+            return (f"the last DAC check for “{dev}” at {fmt}, run {rid}" + (f" of {when}" if when else "")
                     + f", failed its path {'checks' if len(bad) > 1 else 'check'} ({', '.join(bad)}), so a measurement "
-                    "through that path would be of the path. Put right what it found, then run the DAC check again.")
+                    "through that path would be of the path. "
+                    + (f"Run {copy_id} is a recalculation with a part left out, so it clears nothing. " if copy_id else "")
+                    + "Put right what it found, then run the DAC check again.")
         return None
 
     def _dac_not_checked_say(self, s: dict) -> str:
@@ -11076,18 +11080,19 @@ class Controller:
         failed = self._dac_failed_any(s)
         last = self._dac_last(s)
         newest = self._dac_newest_any(s)
-        if failed is not None and (newest is None or str(newest[1] or "") <= failed[0]):
+        if failed is not None and self._dac_made(s, newest) <= failed[0]:
             return f"Not run: the latest DAC check at {fmt} could not be made ({failed[1].rstrip('.')}). Put right what it found, then {go[0].lower()}{go[1:]}"
-        if self._dac_newer_failed(newest, last):
-            last = newest
-        made = self._dac_checked_otherwise(s) if last is None else None
+        stops = self._dac_stopped_by(s, newest, last)
+        made = self._dac_checked_otherwise(s) if last is None and not stops else None
         if made:
             # (a check made with the other Player conversion: the cause named; any other change said as it was)
             how = f" Its last check was made {made}." if self.CHECKED_CONVERSION_WORDS.split("“")[0] in made else ""
             return f"Not run: this DAC has not been checked as it is set up now, at {fmt}.{how} {go}"
-        bad = self._dac_failed_paths(last[2]) if last is not None else []
-        if bad:
-            return (f"Not run: the last DAC check at {fmt} failed ({', '.join(bad)}). Put right what it found, then "
+        if stops and not stops[2]:
+            return f"Not run: a test signal is left out of the last DAC check at {fmt}, a recalculation. {go}"
+        if stops:
+            left = " The recalculation since leaves out a test signal, so it doesn't count in its place." if stops[3] else ""
+            return (f"Not run: the last DAC check at {fmt} failed ({', '.join(stops[2])}).{left} Put right what it found, then "
                     f"{go[0].lower()}{go[1:]}")
         return f"Not run: this DAC has not been checked at {fmt}. {go}"
 
@@ -11121,10 +11126,87 @@ class Controller:
                 return r["id"], got[0], got[1]
         return None
 
-    def _dac_newer_failed(self, newest: Optional[tuple], last: Optional[tuple]) -> bool:
-        """Whether the newest check of the DAC as set up (_dac_newest_any) is not the last of its own wiring
-        (_dac_last) and failed a path check: the run is then refused for it, as main refused after a failed check."""
-        return newest is not None and (last is None or newest[0] != last[0]) and bool(self._dac_failed_paths(newest[2]))
+    def _dac_stopped_by(self, s: dict, newest: Optional[tuple], last: Optional[tuple]) -> Optional[tuple]:
+        """(the lock held) The check that stops a measurement of the DAC of settings s: (its id, when it was made, the path
+        checks it failed, the recalculation that leaves a part of it out or None), or None where none does. The newest check
+        of the DAC as set up, whatever its wiring (_dac_newest_any), stops it where it failed, as main refused after a failed
+        check; then the last of its own wiring (_dac_last). The third is empty where that check is a recalculation with a
+        part left out and its original can't be read."""
+        for got, other in ((newest, True), (last, False)):
+            if got is None or (other and last is not None and got[0] == last[0]):
+                continue
+            bad = self._dac_failed_paths(got[2])
+            if bad:
+                return got[0], got[1], bad, None
+            origins = self._dac_originals(got)
+            if not origins:
+                continue
+            # a recalculation that could not read every part says "not shown" where its original may have failed: it never
+            # clears that, nor the last check before it that was whole
+            for was in origins + [self._dac_whole_before(s, got, other)]:
+                if was == ():
+                    return got[0], got[1], [], None
+                bad = self._dac_failed_paths(was[2]) if was else []
+                if bad:
+                    return was[0], was[1], bad, got[0]
+        return None
+
+    def _dac_originals(self, got: tuple) -> List[tuple]:
+        """(the lock held) For a check that is a recalculation with a part left out: the run it was recalculated from, and that
+        one's in its turn where it too leaves a part out, each (id, when it was made, results), at the end () where a run it
+        names can't be read; [] for any other check. Each read once (_dac_last_cache)."""
+        if not self._dac_part_left_out(got[2]):
+            return []
+        sess, rid = self.session, got[0]
+        cache = self._dac_last_cache[1] if self._dac_last_cache is not None and self._dac_last_cache[0] is sess else {}
+        if ("from", rid) in cache:
+            return cache[("from", rid)]
+        out: List[tuple] = []
+        for _ in range(100):
+            try:
+                copied = bool(sess._any_record(rid).get("reanalysedFrom"))
+                was = sess.origin_record(rid) if copied else None
+            except (OSError, ValueError, KeyError):
+                copied, was = True, None
+            if was is None:
+                if copied:
+                    out.append(())
+                break
+            out.append((was["id"], was.get("created"), was.get("results") or {}))
+            if not self._dac_part_left_out(out[-1][2]):
+                break
+            rid = was["id"]
+        cache[("from", got[0])] = out
+        return out
+
+    def _dac_whole_before(self, s: dict, got: Optional[tuple], other: bool) -> Optional[tuple]:
+        """(the lock held) The newest check before `got` for the DAC of settings s that is no recalculation with a part left
+        out, or None; other: whatever the analyzer's input wiring."""
+        sess, want, seen = self.session, self._dac_key(s), False
+        for r in reversed(sess.runs if sess is not None and got is not None else []):
+            if r.get("meas") == "dac" and seen:
+                x = self._dac_run_read(sess, r["id"])
+                if x is not None and x[2][2] is not None and x[2][:2] == want[:2] \
+                        and (self._rig_any(x[2][2]) == self._rig_any(want[2]) if other else x[2] == want) \
+                        and not self._dac_originals((r["id"],) + x[:2]):
+                    return r["id"], x[0], x[1]
+            seen = seen or r["id"] == got[0]
+        return None
+
+    def _dac_made(self, s: dict, newest: Optional[tuple]) -> str:
+        """(the lock held) When the newest check of the DAC as set up was made, "" for none: a recalculation with a part left
+        out is no newer than the last whole check before it."""
+        if newest is not None and self._dac_originals(newest):
+            newest = self._dac_whole_before(s, newest, True)
+        return str(newest[1] or "") if newest is not None else ""
+
+    @staticmethod
+    def _dac_part_left_out(res: dict) -> bool:
+        """Whether a run's results leave out a part that was played, because its signal or its capture could not be read again
+        (app.dacanalyse). A part whose signal differs from the recorded one and was read all the same is none."""
+        from dac import names as NM
+        return any(isinstance(c, dict) and "left out" in str(c.get("text") or "") and NM.run_check_id(c) == "part.unreadable"
+                   for c in (res or {}).get("checks") or [])
 
     @staticmethod
     def _dac_failed_paths(res: dict) -> List[str]:

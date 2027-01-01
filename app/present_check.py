@@ -805,7 +805,7 @@ def summary(out: Dict[str, Any], res: Dict[str, Any], got: Optional[Dict[str, An
     if not PR.is_dsd(res):                            # (a DSD check reads it: its card says it)
         notes.append({"id": "#polarity", "name": "Polarity", "hover": hover, "topic": "dac_polarity", "label": "none",
                       "text": "not measured by the DAC check; Level & distortion measures it."})
-    line = _verdict(out, res, rows)
+    line = _verdict(out, res, rows, bool((got or {}).get("reanalysedFrom")))
     for sec in out.get("record") or []:                # (the record's old path sentence: this run's verdict line, S4)
         sec["rows"] = [[r[0], line["text"]] + list(r[2:]) if str(r[0]).strip() == "Path" else r for r in sec.get("rows") or []]
     return {"line": line, "rows": rows, "notes": notes}
@@ -828,7 +828,7 @@ def _count(rows: List[Dict[str, Any]]) -> str:
     return "; ".join(parts) + "."
 
 
-def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]]) -> Dict[str, str]:
+def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]], copied: bool = False) -> Dict[str, str]:
     """One line: what failed (each by its fault), then what later runs can take from this check, each clause no more
     than its record says (the image where the rate sent puts it, never the converter's own rate; the maximum input
     level and the output there, or that no step of the ladder was usable; at least so many bits; left and right in
@@ -889,14 +889,18 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     # the facts, then the counts
     from .controller import Controller as _C
     stops = _C._dac_failed_paths(res)
+    # (a recalculation with a part left out clears nothing that failed before it, so it doesn't say that they can:
+    # Controller._dac_stopped_by)
+    less = copied and _C._dac_part_left_out(res)
     if failed:
         names = (out.get("checkTable") or {}).get("failedNames") or [r["name"] for r in failed]
         head, tail = (("Measurements wait: ", " Put right what it found, then run the DAC check again.") if stops
-                      else ("Measurements can go ahead: ", ""))
+                      else ("A test signal is left out of this check: " if less else "Measurements can go ahead: ", ""))
         return {"level": "bad", "text": T.minus(head + ". ".join(names) + "." + tail + " " + body + " " + counted[:1].upper() + counted[1:])}
     short = [r for r in checks if r["label"] != "confirmed" and r.get("reason") != "not-played" and not r.get("nothingToCompare")]
     level = "warn" if short else "ok"
-    return {"level": level, "text": T.minus(("Measurements wait: put right what it found, then run the DAC check again. " if _C._dac_failed_paths(res)
+    return {"level": level, "text": T.minus(("Measurements wait: put right what it found, then run the DAC check again. " if stops
+                                             else "A test signal is left out of this check. " if less
                                              else "Measurements can go ahead. ") + body + " " + counted[:1].upper() + counted[1:])}
 
 

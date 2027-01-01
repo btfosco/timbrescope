@@ -1196,11 +1196,26 @@ class Session:
     def of_sequence(self, record: Optional[dict]) -> bool:
         """Whether a test sequence's step made the run of this project (of_sequence), also where the run that it was recalculated
         from is in the trash."""
-        def read(rid):
-            p = self._file("runs", rid, "json")
-            with open(p if p.exists() else self._file("trash", rid, "json"), encoding="utf-8") as f:
-                return json.load(f)
-        return of_sequence(record, read)
+        return of_sequence(record, self._any_record)
+
+    def origin_record(self, rid: str) -> Optional[dict]:
+        """The record of the run that run `rid` was recalculated from, from the trash where it went there, or None where there
+        is none to read: purged, or in another project (an imported run names a run of its own). Its `id` is its number."""
+        rec = self._any_record(rid)
+        was = rec.get("reanalysedFrom") or {}
+        if rec.get("importedFrom") or not was.get("id"):
+            return None
+        try:
+            got = self._any_record(str(was["id"]))
+        except (OSError, ValueError, KeyError):
+            return None
+        return dict(got, id=str(was["id"])) if isinstance(got, dict) and got.get("created") == was.get("created") else None
+
+    def _any_record(self, rid: str) -> dict:
+        """A run's record as its file holds it, here or in the trash."""
+        p = self._file("runs", rid, "json")
+        with open(p if p.exists() else self._file("trash", rid, "json"), encoding="utf-8") as f:
+            return json.load(f)
 
     def _stored_record(self, rid: str) -> dict:
         """A run's record exactly as its file holds it."""
