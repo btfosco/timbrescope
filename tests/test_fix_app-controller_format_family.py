@@ -12,7 +12,7 @@ from app import engine as E
 
 from tests.test_dac_recipes import _native_dir, ctl, digital  # noqa: F401  (the module's fixtures)
 
-DSD_DAC = "sim-dsd"                                 # the simulated DAC that takes DSD by DoP
+DSD_DAC = "sim-dsd"                                 # the simulated DAC that takes DSD over DoP
 
 
 def _short(monkeypatch, played):
