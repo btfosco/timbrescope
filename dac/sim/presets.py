@@ -79,6 +79,15 @@ DEMO_DACS: Tuple[Tuple[Device, Callable[[], SimulatedDac]], ...] = (
 )
 
 
+def files_dac(device: Any = "", dsd: bool = False) -> Tuple[Device, Callable[[], SimulatedDac]]:
+    """The simulated DAC that plays the demo's test files, and its maker: the one chosen (its id), or the first where none
+    is; for DSD files the chosen one only where it takes DSD, else the first that does. The player, the run's record and
+    the key of a saved check all ask here."""
+    want = str(device or "")
+    chosen = next((x for x in DEMO_DACS if x[0].id == want), DEMO_DACS[0])
+    return chosen if not dsd or chosen[0].dop else next((x for x in DEMO_DACS if x[0].dop), chosen)
+
+
 def demo_sink(state_dir: Path, qa: Any = None, **kw: Any) -> SimulatedSink:
     """A SimulatedSink over fresh DEMO_DACS. With `qa` (a qa403.analyzer.QA403, or the transport itself) whose
     transport is a FakeAnalyzer, opening a device attaches its DAC as that analyzer's source (its outputs then reach

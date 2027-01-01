@@ -1974,10 +1974,11 @@ def demo_player(folder: Path, sim_dac: Any, *, qa: Any = None, now: Optional[Cal
     return play
 
 
-def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any = None, sink: Any = None) -> Any:
+def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any = None, sink: Any = None,
+                sim_device: Any = None) -> Any:
     """The player that plays the test files for the program under settings s (dac.player), or None when the person
     plays them ("I play them"). "This computer": in demo (qa's transport is the simulated analyzer) the demo's
-    simulated player, through sim_dac; else, with the computer's audio devices (`sink`, a dac.sink.device.DeviceSink),
+    simulated player, through sim_dac (sim_device: the Device it is, for the run's record); else, with the computer's audio devices (`sink`, a dac.sink.device.DeviceSink),
     the program's own player, to the device dac.device names with sole use of it (app.dacplayer.DevicePlayer); where
     the program has no audio layer, macOS's player (afplay, to the computer's current sound output). `folder` holds
     the lead-in copies (a temporary folder of the player's own when None). Making one plays nothing and opens
@@ -1988,9 +1989,9 @@ def file_player(s: dict, qa: Any, folder: Optional[Path] = None, *, sim_dac: Any
         return None
     if _fake_of(qa) is not None:
         if sim_dac is None:
-            from dac.sim.presets import DEMO_DACS
-            sim_dac = DEMO_DACS[0][1]()
-        return _DP.SimulatedPlayer(sim_dac, qa, folder=folder)
+            from dac.sim.presets import files_dac
+            sim_dac = files_dac("", d.get("format") == "DSD")[1]()
+        return _DP.SimulatedPlayer(sim_dac, qa, folder=folder, device=sim_device)
     if sink is not None:
         return _DP.DevicePlayer(sink, str(d.get("device") or ""), folder=folder)
     return _DP.ComputerPlayer(folder=folder)

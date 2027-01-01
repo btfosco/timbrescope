@@ -1088,8 +1088,9 @@
     const itself = d.source === 'Test files' && !byMe && (st.computerPlays === 'device' || st.computerPlays === 'failed');
     if (d.source === 'Test files') {
       rows.push(R.pick('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
-        // (no playback device of the app's own to choose: the files go wherever the computer's sound goes)
-        byMe ? {} : { warn: [d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.' : '',
+        // (no playback device of the app's own to choose: the files go wherever the computer's sound goes. The demo's
+        // simulated player plays DSD too)
+        byMe ? {} : { warn: [d.format === 'DSD' && st.computerPlays !== 'simulated' ? 'This computer plays PCM only: for DSD choose Manual.' : '',
           !itself && st.computerPlays && st.computerPlays !== 'simulated' ? 'This computer plays each file to its sound output as Audio MIDI Setup has it: choose the DAC there, as the hookup sheet asks.' : ''] }));
       // (only the project states it: a sequence step has a line under From project instead, where there is a conversion;
       // creator.js, projectFacts)

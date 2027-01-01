@@ -10992,16 +10992,15 @@ class Controller:
         _dac_ident's device and format words, and what else tells one DAC's hookup from another's: the simulated
         analyzer or the real one (a demo check never stands for the bench, nor the reverse), the output used
         (dac.output: L2 is that output's own), and on the test-file route in demo the simulated DAC that plays the
-        files (dac.device, as _dac_ctx picks it; the route's own device id names no DAC). The program's own key."""
+        files (dac.sim.presets.files_dac, as _dac_ctx picks it; the route's own device id names no DAC). The program's own key."""
         from . import dacsource as DS
         d = DS.dac_settings(s)
         demo = bool((s.get("analyzer") or {}).get("demo"))
         rig = ("demo" if demo else "bench") + "|" + str(d.get("output") or "Unbalanced")
         to = self._dac_files_device(s)
         if d.get("source") == "Test files" and demo:
-            from dac.sim.presets import DEMO_DACS
-            want = str(d.get("device") or "")
-            rig += "|" + next((dev.id for dev, _ in DEMO_DACS if dev.id == want), DEMO_DACS[0][0].id)
+            from dac.sim.presets import files_dac
+            rig += "|" + files_dac(d.get("device"), d.get("format") == "DSD")[0].id
         try:
             ins = ST.wiring(s["path"])["in"]
         except (KeyError, TypeError):
@@ -11923,11 +11922,12 @@ class Controller:
         if d.get("source") == "Test files":
             # [design 4.3]: the program plays the files itself (dac.player "This computer"): this computer's player,
             # or in demo the simulated one through the demo's DAC; nobody is asked
-            sim = None
+            sim = sim_dev = None
             if snap["analyzer"].get("demo"):
-                from dac.sim.presets import DEMO_DACS
-                want = str(d.get("device") or "")
-                sim = next((mk for dev, mk in DEMO_DACS if dev.id == want), DEMO_DACS[0][1])()
+                from dac.sim.presets import files_dac
+                dsd = d.get("format") == "DSD"
+                dev, mk = files_dac(d.get("device"), dsd)
+                sim, sim_dev = mk(), (dev if dsd else None)      # (named in a DSD run's record: it may not be the one chosen)
             with self.lock:
                 stuck = self._dac_stuck_player
                 if stuck is not None and not stuck.stuck():
@@ -11948,7 +11948,7 @@ class Controller:
                     want_src = self._dac_expect_source()
                 dsink = DeviceSink(self._audio_hal(), self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD,
                                    expect_source=want_src)
-            player = DS.file_player(snap, qa, sim_dac=sim, **({"sink": dsink} if dsink is not None else {}))
+            player = DS.file_player(snap, qa, sim_dac=sim, sim_device=sim_dev, **({"sink": dsink} if dsink is not None else {}))
             # [design 4.3]: every failed play's timings go to the log, and its record (at most a few to a run) into
             # the project's diagnostics, so one failed play can be looked at afterwards
 

@@ -469,6 +469,19 @@ def test_the_dsd_transport_is_a_row_for_an_audio_device_alone(app):
             assert "The player decides how it reaches the DAC" in text, page
 
 
+def test_that_this_computer_plays_pcm_only_is_said_where_it_is_true(app):
+    """The demo's simulated player plays DSD files too, through a simulated DAC that takes DSD."""
+    c, ctl, tmp = app
+    c.set(dac={"source": "Test files", "player": "This computer", "format": "DSD"})
+    st = ctl.state()
+    assert st["dac"]["computerPlays"] == "simulated"
+    said = window_js(tmp, """
+      var out = {}, d = QA.S.server.dac;
+      ['simulated', 'device', 'system', 'failed'].forEach(function (x) { d.computerPlays = x; out[x] = /plays PCM only/.test(QA.panels('dac')); });
+      return out;""", st, c.schema())
+    assert said == {"simulated": False, "device": True, "system": True, "failed": True}
+
+
 def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_app_allows_it(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "device": "sim-dsd"})

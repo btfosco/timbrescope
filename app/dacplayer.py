@@ -747,10 +747,11 @@ class SimulatedPlayer(_Player):
 
     plays_dsd = True
 
-    def __init__(self, sim_dac: Any, qa: Any, folder: Optional[Path] = None):
+    def __init__(self, sim_dac: Any, qa: Any, folder: Optional[Path] = None, device: Any = None):
         super().__init__(folder)
         from . import dacsource as _DS
         self.sim = sim_dac
+        self.device = device                           # (the sink's Device it is, where the run's record is to name it)
         self._fake = _DS._fake_of(qa)
         if self._fake is not None:
             self._fake.source = sim_dac
@@ -760,6 +761,10 @@ class SimulatedPlayer(_Player):
         if self._fake is not None:
             return float(self._fake.source_time_s)
         return float(getattr(self.sim, "now_s", 0.0))
+
+    def played_to(self) -> Optional[Dict[str, Any]]:
+        """What the run's record keeps of the simulated DAC that the files were played to, as DevicePlayer's."""
+        return {"device": self.device.to_json(), "readbacks": []} if self.device is not None else None
 
     def detach(self) -> None:
         """The simulated DAC let go of as the analyzer's source."""
