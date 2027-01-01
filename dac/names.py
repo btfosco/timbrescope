@@ -252,8 +252,7 @@ INFO = {
                 "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
                 "both.",
     "dop": "A DSD tone is played. The level, noise and THD+N of the decoded tone are compared with those of the stream as "
-           "sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means that the "
-           "DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock.",
+           "sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived.",
     "deemphasis": "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when "
                   "it stays flat there; failed when it follows that curve.",
     "bitforbit": "It would compare the codes sent with those the DAC receives. This version does not make this check, so "
@@ -263,7 +262,7 @@ INFO = {
                  "the scatter of a rise; failed when one falls by that much; inconclusive when a step moves less.",
     "dsdprofile": "Each DSD modulator, Low noise or High level, was checked at every DSD rate when it was made. The checks "
                   "cover repeating patterns, idle tones, harmonics and noise against level, overloads, and stability. The "
-                  "checks are not repeated in a run, so they do not appear in its results. Some are still open: see below.",
+                  "checks are not repeated in a run, so they do not appear in its results.",
     "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its results as "
                  "dashes with the error beside them, and the rest of the run stands. Failed names the step: measure "
                  "again, and keep the run if it repeats.",
@@ -959,11 +958,12 @@ def topic(family: Optional[str]) -> Optional[str]:
     return f"check_{family}" if family in INFO else None
 
 
-# further paragraphs of a check's topic, after its first: what is open among the DSD profiles' own checks
-# (dac.dsd.checks.PROFILE_FINDINGS, held to it by a test)
+# further paragraphs of a check's topic, after its first: what a hiss means on either route, and what is open among the
+# DSD profiles' own checks (dac.dsd.checks.PROFILE_FINDINGS, held to it by a test)
 INFO_MORE: Dict[str, Tuple[str, ...]] = {
+    "dop": ("A hiss means that the DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock.",),
     "dsdprofile": (
-        "From DSD128 to DSD256 every profile passed all the checks.",
+        "Some are still open. From DSD128 to DSD256 every profile passed all the checks.",
         "At DSD64 three profiles have open checks: Low noise in both rate families, and High level in the 44.1 kHz family. "
         "A tone between about −60 and −25 dB SA-CD brings out small odd harmonics that belong to the modulator, up to "
         "−130 dB SA-CD with Low noise and −110 dB SA-CD with High level, and the noise beside a tone at −60 dB SA-CD "

@@ -148,8 +148,8 @@ def test_the_check_of_the_decoded_tone_has_one_name_on_both_routes():
     topic = NM.check_topics()["check_dop"]
     assert topic["title"] == "DSD decoding" and "“DoP decoding”" in topic["paras"][-1]
     assert ("A hiss means that the DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock."
-            in topic["paras"][0])
-    assert "is sent as DoP" not in topic["paras"][0]
+            == topic["paras"][1])
+    assert "DoP" not in topic["paras"][0]
     for name in ("dop", "dsdlock"):
         assert not OLD_NAMES.search(json.dumps([NM.FAMILIES[name], NM.INFO[name]], ensure_ascii=False)), name
 
@@ -278,7 +278,7 @@ def test_no_word_of_the_checks_names_dop_in_a_file_run():
     """Every sentence the checks' registry holds for the checks a DSD run makes, but the check's paragraph in the Guide,
     which says what a hiss means on either route."""
     held = [t for t in _strings([v for k, v in vars(NM).items() if not k.startswith("__") and isinstance(v, (dict, list, tuple))])
-            if "DoP" in t and t != NM.INFO["dop"]]
+            if "DoP" in t and t not in NM.INFO_MORE["dop"]]
     assert len(held) >= 5
     assert not [DF.said(t) for t in held if re.search(r"DoP|Dop ", DF.said(t))]
 

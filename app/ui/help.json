@@ -4630,7 +4630,8 @@
    "hover": "The decoded DSD tone at its level, with the stream's own noise.",
    "title": "DSD decoding",
    "paras": [
-    "A DSD tone is played. The level, noise and THD+N of the decoded tone are compared with those of the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means that the DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock.",
+    "A DSD tone is played. The level, noise and THD+N of the decoded tone are compared with those of the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived.",
+    "A hiss means that the DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock.",
     "Earlier versions called this check “DSD over PCM”, then “DoP decoding”."
    ]
   },
@@ -4662,8 +4663,8 @@
    "hover": "Checks on the DSD modulator that made the test signals.",
    "title": "DSD modulator behaves",
    "paras": [
-    "Each DSD modulator, Low noise or High level, was checked at every DSD rate when it was made. The checks cover repeating patterns, idle tones, harmonics and noise against level, overloads, and stability. The checks are not repeated in a run, so they do not appear in its results. Some are still open: see below.",
-    "From DSD128 to DSD256 every profile passed all the checks.",
+    "Each DSD modulator, Low noise or High level, was checked at every DSD rate when it was made. The checks cover repeating patterns, idle tones, harmonics and noise against level, overloads, and stability. The checks are not repeated in a run, so they do not appear in its results.",
+    "Some are still open. From DSD128 to DSD256 every profile passed all the checks.",
     "At DSD64 three profiles have open checks: Low noise in both rate families, and High level in the 44.1 kHz family. A tone between about −60 and −25 dB SA-CD brings out small odd harmonics that belong to the modulator, up to −130 dB SA-CD with Low noise and −110 dB SA-CD with High level, and the noise beside a tone at −60 dB SA-CD isn’t shaped as designed. With Low noise, the check for repeating patterns is also inconclusive, because the modulator becomes unstable with a DC input above its highest level.",
     "At DSD512 and DSD1024 the check of the idle tone is inconclusive with every profile, because the tone is under the noise of the stream.",
     "High level at DSD1024 in the 44.1 kHz family failed the check for patterns in the modulator’s error. At 0 dB SA-CD the autocorrelation of the error departs from its expected value by up to 0.0216, and the limit is 0.0212. With 1000 other dither sequences it went over the limit twice. For comparison, white noise goes over the limit in about 7 of 1000 records.",
