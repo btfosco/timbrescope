@@ -17,7 +17,7 @@ The pipeline, part by part, in the order the run played them (raw.meta["parts"])
    reading that depends on it is withheld [design 7.3; the F1 ruling]: the measurements run again without it, and
    what that changes is a dash.
 
-The expensive steps are kept in-process (an LRU of CACHE_PARTS parts, by the capture's hash and the spec's key):
+The expensive steps are kept in-process (an LRU of CACHE_PARTS parts and CACHE_STREAM_BYTES of their DSD streams, by the capture's hash and the spec's key):
 changing an analysis setting runs analyse again on the same Raw. The cache and the session's fallback fit are the
 program's own.
 
@@ -271,6 +271,7 @@ REMAINDER_WINDOW = "hann"
 
 CACHE_PARTS = 48          # parts kept analysed in-process: a few runs' worth (a dac run has about twenty; the
                           # program's choice)
+CACHE_STREAM_BYTES = 1 << 30   # and of their DSD streams, packed, at most this much (ten stereo seconds of DSD1024 are 123 MB)
 TONE_WITHIN_DB = 20.0     # [design 8.1]: the block check times the highest-frequency tone within this of the
                           # strongest (the 20 dB is the program's choice)
 
@@ -357,6 +358,28 @@ def clear_cache() -> None:
         _CACHE.clear()
         _SENT.clear()
         _STREAMS_IN.clear()
+
+
+def _keep_part(key: Tuple, value: Tuple) -> None:
+    """A part analysed, kept as the newest: of the older ones the latest CACHE_PARTS stay, and of those that hold a DSD
+    stream as many of the latest as CACHE_STREAM_BYTES hold (a stream two parts share counted once)."""
+    with _CACHE_LOCK:
+        _CACHE[key] = value
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > CACHE_PARTS:
+            _CACHE.popitem(last=False)
+        seen, held, full = set(), 0, False
+        for k in reversed(list(_CACHE)):
+            bits = getattr(getattr(_CACHE[k][0], "sent", None), "bits", None)
+            n = int(getattr(bits, "nbytes", 0) or 0)
+            if not n or id(bits) in seen:
+                continue
+            full = full or (held + n > CACHE_STREAM_BYTES and k != key)
+            if full:
+                del _CACHE[k]
+            else:
+                seen.add(id(bits))
+                held += n
 
 
 def look_in(folder: Any) -> None:
@@ -757,10 +780,7 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
             sub_rep, sub_why = _block_check(sub, single_clock)
             if sub_rep is None:
                 sub.capture.meta.setdefault("analysis", {})["blocksWhy"] = sub_why
-    with _CACHE_LOCK:
-        _CACHE[key] = (part, rep, digest_ok)
-        while len(_CACHE) > CACHE_PARTS:
-            _CACHE.popitem(last=False)
+    _keep_part(key, (part, rep, digest_ok))
     _rebuild_notes(part, entry, notes, checks, digest_ok)
     return part, rep
 

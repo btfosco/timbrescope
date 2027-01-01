@@ -61,7 +61,6 @@ from the first sample of the lead to the last of the tail [design 4.4], as a Fee
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 import os
@@ -366,7 +365,9 @@ def _load(path: Path, spec: _M.SignalSpec) -> Optional[_M.DsdStream]:
             n = int(z["n"])
             packed = z["packed"]
             meta = json.loads(str(z["meta"]))
-        bits = np.unpackbits(packed, axis=0, count=n).astype(np.uint8)
+        bits = np.unpackbits(packed, axis=0, count=n)
+    except MemoryError:
+        raise                             # (the file is there: made again, the stream would need more memory still)
     except Exception:
         return None
     if _M.digest(spec, bits) != meta.get("digest"):
@@ -381,13 +382,11 @@ def _save(path: Path, st: _M.DsdStream) -> None:
     meta = {"profile": st.profile, "rate": int(st.rate), "lead": int(st.lead), "tail": int(st.tail),
             "period": int(st.period), "lines": _to_json_lines(st.lines), "counts": _M._plain(st.counts),
             "figures": _M._plain(st.figures), "digest": st.digest}
-    buf = io.BytesIO()
-    np.savez(buf, n=np.int64(st.bits.shape[0]), packed=np.packbits(st.bits, axis=0), meta=np.array(json.dumps(meta)))
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".part-", suffix=".npz")
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(buf.getvalue())
+            np.savez(f, n=np.int64(st.bits.shape[0]), packed=np.packbits(st.bits, axis=0), meta=np.array(json.dumps(meta)))
         os.replace(tmp, path)
     except BaseException:
         try:
