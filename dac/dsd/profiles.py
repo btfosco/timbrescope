@@ -428,19 +428,28 @@ def _build() -> Dict[Tuple[str, int], Profile]:
             raise ValueError(f"the DSD loop {name!r} for {rate} Hz is in DESIGNS without its measured "
                              f"{', '.join(lacks)}: until its tables are complete it belongs in DESIGNS_TO_MEASURE")
         out[(name, rate)] = _one(name, rate, d, m, _about(name, rate, d, m),
-                                 MEASURED_HOW if rate <= 12288000 else MEASURED_HOW_ABOVE_DSD256)
+                                 _measured_how(rate, m))
     return out
 
 
-MEASURED_HOW = (f"Measured 24 November 2026 by scripts/dac_profiles/measure_levels.py on the compiled loop's update, "
+# what each profile says of its own measurement: when, and where its highest level comes from (_measured_how)
+MEASURED_HOW = (f"Measured {{when}} by scripts/dac_profiles/measure_levels.py on the compiled loop's update, "
                 f"with the "
                 f"clippers and the dither as set: a 1 kHz sine as the renderer gives it to the modulator (faded in, "
                 f"its level corrected) at levels in steps of {_X.num(LEVEL_STEP_DB, 'dB')}, "
-                f"{RUNS} seeds of {_X.num(RUN_S, 's')} at each level; the highest level is "
-                f"{_X.num(MARGIN_DB, 'dB')} under the lowest at which any run was void (an early integrator clipped), "
-                f"at most +3.10 dB SA-CD, and was confirmed on {CONFIRM_RUNS} more seeds with none void.")
-# the loops above DSD256 were measured the same way, later
-MEASURED_HOW_ABOVE_DSD256 = MEASURED_HOW.replace("24 November 2026", "31 December 2026")
+                f"{RUNS} seeds of {_X.num(RUN_S, 's')} at each level; {{highest}}, and was confirmed on "
+                f"{CONFIRM_RUNS} more seeds with none void.")
+HIGHEST_UNDER_A_VOID = (f"the highest level is {_X.num(MARGIN_DB, 'dB')} under the lowest at which any run was void (an "
+                        f"early integrator clipped), at most +{FORMAT_HIGHEST_DB:.2f} dB SA-CD")
+HIGHEST_WITHOUT_A_VOID = (f"no run was void (an early integrator clipped) at any level tried, up to +{SEARCH_TOP_DB:.2f} dB "
+                          f"SA-CD, so the highest level is the format's own, +{FORMAT_HIGHEST_DB:.2f} dB SA-CD")
+
+
+def _measured_how(rate: int, m: Dict[str, Any]) -> str:
+    # (the loops above DSD256 were measured the same way, later)
+    return MEASURED_HOW.format(when="24 November 2026" if rate <= 12288000 else "31 December 2026",
+                               highest=HIGHEST_WITHOUT_A_VOID if m["first_fail_db"] is None else HIGHEST_UNDER_A_VOID)
+
 
 PROFILES: Dict[Tuple[str, int], Profile] = _build()
 

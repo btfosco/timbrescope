@@ -457,6 +457,24 @@ def test_profile_checks_list_every_profile_and_every_check():
     assert all(P.PROFILES[key].dither.pp == 0.25 for key in above)
 
 
+def test_what_a_profile_says_of_its_own_measurement_is_its_own():
+    """When it was measured, and where its highest level comes from: a margin under the lowest level that failed only
+    where one did. The checks' record names which profiles it ran on when, and check 6's longer records."""
+    for (name, rate), p in P.PROFILES.items():
+        new = rate > 12288000
+        assert p.measured.startswith(f"Measured {'31 December' if new else '24 November'} 2026 by "), (name, rate)
+        assert ("under the lowest at which any run was void" in p.measured) == (p.first_fail_db is not None), (name, rate)
+        assert ("no run was void (an early integrator clipped) at any level tried, up to +3.60 dB SA-CD, so the highest level is "
+                "the format's own, +3.10 dB SA-CD" in p.measured) == (p.first_fail_db is None), (name, rate)
+        assert p.first_fail_db is None or not new
+    how = C.PROFILE_CHECKS_HOW
+    assert "every profile, one process" not in how and "on every profile, gives" not in how
+    assert "The twelve profiles to DSD256: first on 23 November" in how and len([r for _, r in P.PROFILES if r <= 12288000]) == 12
+    assert "check 6 on records twice as many samples long at DSD512 and four times at DSD1024" in how
+    base = C.check6_samples(11289600)
+    assert [C.check6_samples(r) for r in (22579200, 45158400)] == [tuple(k * n for n in base) for k in (2, 4)]
+
+
 def test_the_help_topic_says_what_is_open_as_the_record_has_it():
     """The topic of the DSD profiles' own checks names the open items: its figures are the record's."""
     from dac import names as NM
@@ -467,8 +485,8 @@ def test_the_help_topic_says_what_is_open_as_the_record_has_it():
     assert "up to −130 dB SA-CD" in low and "up to −110 dB SA-CD" in high
     assert "up to −130 dB SA-CD with Low noise and −110 dB SA-CD with High level" in text
     five = found[(("high-level", 45158400), "5")]
-    said = re.search(r"autocorrelation of the error is (\S+), and the limit is (\d\.\d+)\.", text).groups()
-    got = re.search(r"largest autocorrelation (\S+) at lag \d+ \(limit (\d\.\d+)\)", five).groups()
+    said = re.search(r"departs from its expected value by up to (\S+), and the limit is (\d\.\d+)\.", text).groups()
+    got = re.search(r"off noise's by up to (\S+), at lag \d+ \(limit (\d\.\d+)\)", five).groups()
     assert said == got
     assert five.endswith(C.PROFILE_FINDINGS_MORE[(("high-level", 45158400), "5")]) and "about 7 of 1000 records" in text
     assert round(1000 * C.CHECK5_NOISE_OVER) == 7

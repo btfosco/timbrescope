@@ -1166,8 +1166,8 @@ def check5_error_waveform(profile, quick: bool = False) -> Outcome:
                            f"pattern, with no noise.", figs, series)
         return Outcome("5", NAMES["5"], "failed",
                        f"The error with {lab}: peak-to-peak over RMS {_X.num(b['ppOverRmsDb'], 'dB')} against noise's "
-                       f"{_X.num(b['gaussianDb'], 'dB')}, largest autocorrelation {_X.num(b['acfLargest'])} at lag "
-                       f"{b['acfAtLag']} (limit {_X.num(b['acfLimit'])}).", figs, series)
+                       f"{_X.num(b['gaussianDb'], 'dB')}, its autocorrelation off noise's by up to "
+                       f"{_X.num(b['acfLargest'])}, at lag {b['acfAtLag']} (limit {_X.num(b['acfLimit'])}).", figs, series)
     return Outcome("5", NAMES["5"], "confirmed",
                    f"The decimated error of {len(rows)} inputs is noise-like: peak-to-peak over RMS within "
                    f"{_X.num(PP_TOL_DB, 'dB')} of Gaussian noise's {_X.num(gauss, 'dB')} (uniform noise's is "
@@ -1582,8 +1582,8 @@ def to_json(result: Dict[str, Any]) -> Dict[str, Any]:
 # --- The profiles' own record (a full run's words, remade by the scripts in scripts/dac_profiles/) -------------------
 
 PROFILE_CHECKS_DATE = "24 November 2026; above DSD256, 31 December 2026"
-PROFILE_CHECKS_HOW = ("The full forms (run_all(profile, quick=False)) on every profile, one process each, on the "
-                      "compiled loop and the reference: first on 23 November, after the DSD128 and DSD256 quiet "
+PROFILE_CHECKS_HOW = ("The full forms (run_all(profile, quick=False)), one process each, on the compiled loop and the "
+                      "reference. The twelve profiles to DSD256: first on 23 November, after the DSD128 and DSD256 quiet "
                       "loops were given a quarter step of dither and measured again, and again on 24 November, "
                       "after that day's changes to checks 1 to 8, the cross-checks and the profiles' measured "
                       "levels. The second run gave every word and finding below (check 1's findings on the quiet "
@@ -1593,7 +1593,7 @@ PROFILE_CHECKS_HOW = ("The full forms (run_all(profile, quick=False)) on every p
                       "the harmonic's own wander over the record, left beside its bin where the loop's noise is "
                       "lowest (its zero at 14.8 kHz), not a pattern: a record 8 times as long of the same run shows "
                       "no line there. Check 3 now leaves out the bin either side of each harmonic, where no repeat "
-                      "of up to 32 periods puts a line, and its full form, run again on every profile, gives the "
+                      "of up to 32 periods puts a line, and its full form, run again on all twelve, gives the "
                       "words below. Every profile at DSD128 and DSD256, and the high-level DSD64 loop of the 48 kHz "
                       "family, passes all of them as recorded. The two quiet DSD64 loops (0.1 step of dither) and "
                       "the high-level DSD64 loop of the 44.1 kHz family (0.15 step) do not: check 3 finds odd "
@@ -1605,7 +1605,9 @@ PROFILE_CHECKS_HOW = ("The full forms (run_all(profile, quick=False)) on every p
                       "on the quiet DSD64 loops: at DC 0.7, above their highest level, they go unstable and repeat. "
                       "The eight profiles above DSD256 were checked the same way on 31 December, checks 3 and 5 with "
                       "a deeper decimator (CHECK3_REJECT_DB), because what the other one folds into the band is over "
-                      "these loops' noise at their zeros. Check 2 cannot tell on any of the eight: with a "
+                      "these loops' noise at their zeros, and check 6 on records twice as many samples long at DSD512 "
+                      "and four times at DSD1024 (check6_samples), so that each step is held as long as at DSD256. "
+                      "Check 2 cannot tell on any of the eight: with a "
                       "quarter step of dither the idle tone's line is under the noise of the run at every DC. "
                       "Check 5 fails on the high-level DSD1024 loop of the 44.1 kHz family, by one lag a little over "
                       "the limit in one of its three records. That limit was worked out for one false alarm in 1000 "
@@ -1741,8 +1743,9 @@ PROFILE_FINDINGS: Dict[Tuple[Tuple[str, int], str], str] = {
         ' under −40 dB SA-CD; DC −0.125: under −38.7 dB SA-CD; DC 0.0009766: under −38.8 dB SA-CD), so no '
         'line of it was placed; no line lies away from a prediction.',
     (('high-level', 45158400), '5'):
-        "The error with 0 dB SA-CD: peak-to-peak over RMS 18.7 dB against noise's 18.5 dB, largest "
-        'autocorrelation 0.0216 at lag 1423 (limit 0.0212). With 1000 other ditherings at 0 dB SA-CD, 2 '
+        "The error with 0 dB SA-CD: peak-to-peak over RMS 18.7 dB against noise's 18.5 dB, its "
+        "autocorrelation off noise's by up to 0.0216, at lag 1423 (limit 0.0212). "
+        'With 1000 other ditherings at 0 dB SA-CD, 2 '
         'records went over the limit, each at another lag (1364 and 1479); with 1000 each, 5 did on the '
         'high-level loop at 49152000 Hz and 6 on the one at 11289600 Hz. White noise goes over it in 282 of '
         '40,000 records (7 in 1000).',

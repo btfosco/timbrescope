@@ -973,8 +973,8 @@ INFO_MORE: Dict[str, Tuple[str, ...]] = {
         "At DSD512 and DSD1024 the check of the idle tone is inconclusive with every profile, because the tone is under "
         "the noise of the stream.",
         "High level at DSD1024 in the 44.1 kHz family failed the check for patterns in the modulator’s error. At "
-        "0 dB SA-CD the largest autocorrelation of the error is 0.0216, and the limit is 0.0212. With 1000 other dither "
-        "sequences it went over the limit twice. White noise goes over it in about 7 of 1000 records.",
+        "0 dB SA-CD the autocorrelation of the error departs from its expected value by up to 0.0216, and the limit is "
+        "0.0212. With 1000 other dither sequences it went over the limit twice. White noise goes over it in about 7 of 1000 records.",
     ),
 }
 

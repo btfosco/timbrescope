@@ -22,4 +22,6 @@ def test_noise_goes_over_check_5s_limit_as_often_as_the_check_says():
             over.append(j + C.ACF_FROM_LAG)
     expected = C.CHECK5_NOISE_OVER * count                    # (within four times the scatter of such a count)
     assert abs(len(over) - expected) < 4.0 * math.sqrt(expected), (len(over), over)
+    worked_out = C.FALSE_ALARM * count                        # (and more often than one in 1000 gives, by as much)
+    assert len(over) > worked_out + 4.0 * math.sqrt(worked_out), (len(over), over)
     assert np.mean([900 < lag < 2100 for lag in over]) > 0.7, over
