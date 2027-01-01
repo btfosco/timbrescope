@@ -139,6 +139,16 @@ def test_the_dsd_recipe_runs_whose_artefact_and_the_low_level_tones():
     assert "two modulator profiles" not in not_yet[:not_yet.index(".")] and "two modulator profiles" in about
 
 
+def test_the_dsd_recipe_promises_no_dsd_from_the_computers_audio_output():
+    """The program sends no DSD to a real audio device: what the sequence says and asks for names the way that works, in
+    the names the DAC page's settings have."""
+    raw = raw_of("dac-dsd")
+    said = raw["about"] + " " + raw["needs"]
+    assert "DoP" not in said and "audio output" not in said
+    assert ("With a real DAC, set Signal source to File playback and Playback mode to Manual, and use a player that sends "
+            "the DSD untouched.") in raw["needs"]
+
+
 def test_the_dac_device_kind_has_volts_as_its_rated_unit(ctl):
     assert "dac" in RC.DEVICES and Controller.RATED_UNIT_OF["dac"] == "V"
     assert RC.check({"name": "x", "device": "dac", "steps": [{"meas": "thd"}]})["device"] == "dac"
