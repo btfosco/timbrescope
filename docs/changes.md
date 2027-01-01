@@ -7,6 +7,85 @@ This is a record: the maintainer adds an entry at each release. An older entry d
 something in it can have changed since. To find when something changed, search for its name in the window or in the
 code. To read about one release, search for `## Version`.
 
+## Version 0.79.0, 1 January 2027: DSD512 and DSD1024 test signals and test files
+
+**DSD512 and DSD1024.** File playback now writes and analyzes DSD test files (DSF and DSDIFF) at 22.5792 and 24.576
+MHz (DSD512) and at 45.1584 and 49.152 MHz (DSD1024). Both DSD modulators, Low noise and High level, are available at
+each rate. You play the files to the DAC with your own player (Playback mode: Manual). The format list of a test
+sequence takes the new rates too.
+
+**What the program does not send.** DSD1024 is not sent over DoP, because it would need a PCM rate of 2.8224 or 3.072
+MHz. In the DSD rate list it is marked "(File playback only)" when an audio device is the signal source. DSD to an
+audio device of this computer is still refused at every rate, because the program can't know whether a DAC decodes
+DoP.
+
+**A fourth simulated DAC.** Demo mode has a new simulated DAC, "DSD512-capable DAC", which takes DSD over DoP up to
+DSD512. The simulated "DSD-capable DAC" still takes DSD up to DSD128. With Playback mode set to Automatic, the demo
+now plays DSD test files through a simulated DAC that takes DSD.
+
+**Runs of DSD test files no longer name DoP.** The program writes the files, and the player decides how the DSD
+reaches the DAC. So these runs no longer say "over DoP" in the window, in the report or in the CSV, at any DSD rate.
+With File playback the setting DSD transport is not shown. The project's folder for these files has a new name without
+"over DoP". Files in a folder with the old name are still found. Runs saved by earlier versions are shown in the new
+words, and their files are not changed.
+
+**One name for one check.** The check of the decoded DSD tone is now called "DSD decoding" everywhere. It was "DoP
+decoding". Its reading is now "DSD lock: the decoded tone's THD+N". It was "DoP lock: the decoded tone's THD+N". A
+limit that was saved under the old name still finds its reading.
+
+**The progress line names the test signal that is being made.** Each signal is made before it plays. At DSD1024 this
+can take minutes, and Stop now also works while a signal is being made.
+
+**Corrections.**
+
+- In the record of a DAC run, the DSD rates of the 48 kHz family have their right names: 3.072 MHz is DSD64, not
+  DSD70.
+- A run that uses an earlier set of DSD test files is now analyzed against the exact signals in those files, even
+  after a restart. If a signal can't be reproduced exactly, its part is left out and the run says so.
+- Timbrescope never plays a DSD file to an audio device as if it were PCM. It refuses the file.
+- The Guide topic on the DSD modulator's checks now says that the checks were made once for each modulator and DSD
+  rate, not in each run. It also names the checks that are still open.
+- A recalculated DAC check in which a part could not be read as it was played no longer counts as a check, unless it
+  failed. Before, it could clear an earlier failed check, and measurements of that DAC were allowed again. The refusal
+  names the run that does not count.
+- A set of DSD test files that is written while an audio device is chosen no longer holds a PCM file.
+- The sequence "DAC: DSD" now says how DSD gets to a real DAC: as test files, with your own player.
+- Long DSD signals need much less memory. Ten seconds at DSD256 needed 6 GB and now need 1.5 GB.
+
+No reading, verdict or limit has changed at DSD64 to DSD256 or in PCM. The hookup confirmation has not changed.
+
+**For programs that use the API.**
+
+- `dac.dsdRate` and the formats of a sequence take 22579200, 24576000, 45158400 and 49152000.
+- For a run of DSD test files, `dac.format.words`, `results.dac.format` and `results.dac.record.format` no longer end
+  in " over DoP", and `results.dac.record.transport` is "The player's choice". This also holds for runs saved by
+  earlier versions.
+- `dac.transport` is not used with test files.
+- Field names and the key `dop` have not changed. In a run's raw `results`, the reading's `label` still starts with
+  "DoP lock:".
+- A saved DAC check in DSD with test files no longer counts if its record does not say how it was played. Every
+  version since 0.2.0 saves that information.
+
+**Known limits.**
+
+- A ten-second signal at DSD1024 takes minutes and several GB of memory to make. Stop takes effect within the signal
+  in a run, but not in `POST /api/v1/dac/testfiles` or in a recalculation through the API.
+- `POST /api/v1/dac/testfiles` answers only when the whole set is written, and gives no progress.
+- A DAC check that is recalculated from an older recording, with every part read, still counts as the newest check,
+  even if a later check failed. This will change in a later version.
+- Above DSD256 the check of the modulator's idle tone is inconclusive, because the tone is under the noise of the
+  signal.
+- High level at DSD1024 (45.1584 MHz) failed the check for patterns in the modulator's error: 0.0216 against a limit
+  of 0.0212. White noise goes over that limit in about 7 of 1000 records, and this modulator did so with 2 of 1000
+  other dither sequences.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 14,656 tests passed, 8 were skipped as expected, and all 14 parts of the
+window's self-test passed. Of these tests, 80 browser tests failed in the first pass, in which two test browsers
+stopped responding. All of them passed when their seven files were run again on the same content.
+
 ## Version 0.78.0, 31 December 2026: DSD results say when a test signal passes the Scarlet Book's peak limit
 
 **DSD test signals over the peak modulation limit.** The Scarlet Book limits how strongly a DSD stream may be

@@ -10,7 +10,7 @@ APP_NAME = "Timbrescope"
 # reads it from this file's text without running it: keep it a plain string, assigned once. MAJOR.MINOR.
 # PATCH: MINOR for a release to main that adds a measurement or feature or can move a reading, a verdict, a standing or
 # what an export carries; PATCH for one that moves no reading; each release a heading in docs/changes.md and a tag.
-APP_VERSION = "0.78.0"
+APP_VERSION = "0.79.0"
 CONFIG_DIR = Path.home() / ".timbrescope"            # the app's own memory, apart from any project
 LEGACY_CONFIG_DIR = Path.home() / ".mac-" "qa403"    # what that folder was called under the app's first name
 LEGACY_PROJECTS_DIR = Path.home() / "Documents" / "QA403"      # and the default projects folder of that time

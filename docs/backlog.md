@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 31 December 2026, at version 0.78.0.
+Last updated: 1 January 2027, at version 0.79.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -431,6 +431,25 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.79.0 (DSD512 and DSD1024 test signals and files); for later:
+    - [ ] with 0.81.0: a DAC check that is recalculated with every part read counts as the newest check, also when its
+          recording is older than a check that failed since. It should count as of its recording's time. This only adds
+          a refusal
+    - [ ] with 0.81.0: where a recalculation that does not count is the only DAC check in the project, measurements are
+          refused, but the DAC page does not say "Not checked"
+    - [ ] writing a set of test files through the API answers only when the whole set is written, many minutes at
+          DSD1024. It gives no progress and has no Stop, and a recalculation through the API has none either
+    - [ ] a run of DSD test files keeps two old names that limits, flags and pages find it by: the reading "DoP lock:
+          the decoded tone's THD+N" and a check's text that starts with "Dop"; the API shows both
+    - [ ] a run's notes still call the DSD modulators "quiet" and "high-level"; the window calls them Low noise and High
+          level (for the pass over names)
+    - [ ] a flag that an earlier version wrote into a project's list of runs keeps its old words
+    - [ ] the DSD rate list cuts off the end of the DSD1024 line of the 48 kHz family while an audio device is chosen
+    - [ ] a noise signal at DSD1024 would need 13 GB while it is made; no run plays one today
+    - [ ] the PCM tone of a DSD512 run on the simulated DAC is at 1411.2 or 1536 kHz, which few real DACs take: to be
+          settled before DSD is played to a real device
+    - [ ] tests: after a test browser stops responding, the tests that follow in the same file all fail with "fetch
+          failed"; they should get a new browser (tests/browser.py)
   - Left from 0.78.0 (DSD test signals over the peak modulation limit, the timing check of DSD recordings); for later:
     - [ ] on a DSD level or frequency sweep the timing check can still say "cannot tell" for single quiet
           recordings that are sound (two of the demo's: -50 dB SA-CD and 31.5 Hz). The clock fit that the blocks
@@ -1607,12 +1626,10 @@ and feedback are queued in issue #6.
         said as such; the noise figure a clearance is held against; no timing carried from a part that slipped
   - [x] (0.78.0) DSD: a stream over its peak limit says so on every result made with it; a DSD recording's timing
         is read block by block without what lies over the audio band
-  - [ ] DSD512 and DSD1024 (asked 31 December 2026; placed next, ahead of the lines below): the program's own DSD
-        test signals and test files at 22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with modulator profiles
-        for both rates. They reach a DAC as test files that a player plays, and they show in the demo. Through the
-        Mac's own audio output no DSD is played to a real device at any rate (see "Not built" under 0.30.0: devices
-        are listed without DoP), and that stays as it is. Read on 31 December 2026: the quiet loop's design needs
-        another way of solving at these rates; a DSD1024 stream is made in pieces or needs several gigabytes
+  - [x] (0.79.0) DSD512 and DSD1024 (asked 31 December 2026): the program's own DSD test signals and test files at
+        22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with both modulator profiles at each rate. They reach a
+        DAC as test files that a player plays, and they show in the demo. Through the Mac's own audio output no DSD is
+        played to a real device at any rate, as before (see "Not built" under 0.30.0)
   - [ ] the USB link to the analyzer (a close look asked for on 31 December 2026; placed after DSD512 and DSD1024, as
         0.79.1). The app drives the analyzer itself through libusb, from inside the app: nothing is installed into
         macOS, and an app without a developer's signature needs no permission for it. Two outside readings agree.
@@ -1858,7 +1875,11 @@ and feedback are queued in issue #6.
       endpoint
 - [ ] DSD512 and DSD1024 (asked 31 December 2026): two questions, each with the answer taken. Which routes until the
       app sends native DSD itself: test files at both rates, and the demo. Which modulators: the two kinds there
-      are, quiet and high-level, at each new rate; a lower order at DSD1024 if the quiet kind does not run there
+      are, quiet and high-level, at each new rate. The quiet kind runs at DSD1024 too, so no lower order was needed
+- [ ] The check for patterns in a DSD modulator's error (0.79.0): the high-level kind at 45.1584 MHz reads 0.0216
+      against a limit of 0.0212 and is marked "failed". White noise passes over that limit in about 7 of 1000
+      records, and with other dithering this kind did in 2 of 1000. Taken: it is offered, with the mark and the
+      figures in its help topic, and the limit stays
 - [ ] DSD as DoP to a real audio device (31 December 2026): refused at every rate since 0.30.0, because the program
       cannot know that a DAC decodes DoP. Whether a person may state it for their DAC, and after what check, is the
       owner's to decide. Taken: the refusal stays
