@@ -731,7 +731,8 @@ def read_taken(files: List[_Taken]) -> Optional[List[_Taken]]:
 def read_kept(path) -> Tuple[Raw, Optional[dict]]:
     """A kept capture and, when it is there, the record beside it (rNNNN.json next to rNNNN.npz: the settings the run
     was made and analysed with, its results and verdict, a JSON file in the program's own layout); None when the
-    capture stands alone [design F10 step 1, 4]."""
+    capture stands alone [design F10 step 1, 4]. Its results as Session.run_record reads them, in today's words; the file
+    itself is never rewritten."""
     p = Path(path)
     raw = read_capture(p)
     rec = None
@@ -741,6 +742,8 @@ def read_kept(path) -> Tuple[Raw, Optional[dict]]:
             rec = json.load(f)
         if not isinstance(rec, dict):
             rec = None
+        else:
+            DF.today(rec.get("results"))
     return raw, rec
 
 
