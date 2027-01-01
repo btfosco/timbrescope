@@ -19,6 +19,9 @@ _WORD = r"(not shown|failed|cannot tell|confirmed|not checked|inconclusive)"
 _HEAD = r"(?:(?:DoP|DSD decoding)(?: failed)?: )?"
 # The check of the decoded tone has one name on both routes, "DSD decoding" (dac.names.FAMILIES). Its record goes by "dop",
 # and the sentences it stores begin with "DoP: ": where they are shown, both say the name.
+# What a page, a notice set aside or a program finds something by: never words, so never changed ("failed:DSD arrives
+# whole (DoP)" is that notice's id for good, dac.names.notice_id)
+IDS = ("id", "family", "key", "members")
 _NAMED = tuple((re.compile(a), b) for a, b in (
     (r"\bDop " + _WORD + ": " + _HEAD, r"DSD decoding \1: "),
     (r"^dop: " + _WORD + r"\. " + _HEAD, r"DSD decoding: \1. ")))
@@ -46,14 +49,14 @@ _SAID = tuple((re.compile(a), b) for a, b in (
 def shown(v: Any, results: Any) -> Any:
     """`v` (words, or lists and dicts of them) of a DAC run with these results, as printed or shown: the check of the
     decoded DSD tone by its one name, and nothing of DoP in a run that played DSD from test files."""
-    return said(v) if played(results) else reworded(v, _named, ())
+    return said(v) if played(results) else reworded(v, _named, IDS)
 
 
 def said(v: Any, names: bool = True) -> Any:
     """`v` (words, or lists and dicts of them) as said of a run that played DSD from test files; the same object where
     nothing changes. names: a check's and a reading's own name too (its "label"), for what is printed or shown; a result
     keeps both, since a page finds its check and a limit its reading by them."""
-    return reworded(v, _said_named, ()) if names else reworded(v, _said, ("label",))
+    return reworded(v, _said_named, IDS) if names else reworded(v, _said, IDS + ("label",))
 
 
 def _put(t: str, rules: Sequence[tuple]) -> str:

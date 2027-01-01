@@ -11064,7 +11064,7 @@ class Controller:
             rid, made_at, bad, copy_id = stops
             when = self._when_words(made_at)
             return (f"the last DAC check for “{dev}” at {fmt}, run {rid}" + (f" of {when}" if when else "")
-                    + f", failed its path {'checks' if len(bad) > 1 else 'check'} ({', '.join(bad)}), so a measurement "
+                    + f", failed its path {'checks' if len(bad) > 1 else 'check'} ({self._dac_check_names(bad)}), so a measurement "
                     "through that path would be of the path. "
                     + (f"Run {copy_id} is a recalculation with a part left out, so it clears nothing. " if copy_id else "")
                     + "Put right what it found, then run the DAC check again.")
@@ -11091,7 +11091,7 @@ class Controller:
             return f"Not run: a test signal is left out of the last DAC check at {fmt}, a recalculation. {go}"
         if stops:
             left = " The recalculation since leaves out a test signal, so it doesn't count in its place." if stops[3] else ""
-            return (f"Not run: the last DAC check at {fmt} failed ({', '.join(stops[2])}).{left} Put right what it found, then "
+            return (f"Not run: the last DAC check at {fmt} failed ({self._dac_check_names(stops[2])}).{left} Put right what it found, then "
                     f"{go[0].lower()}{go[1:]}")
         return f"Not run: this DAC has not been checked at {fmt}. {go}"
 
@@ -11219,6 +11219,12 @@ class Controller:
                     DAC_WORD_LENGTH_CHECKS):
                 out.append(str(c.get("name")))
         return out
+
+    @staticmethod
+    def _dac_check_names(keys: Iterable[str]) -> str:
+        """Path checks as the DAC check's page names them, for a refusal a person reads ("DSD decoding", never "dop")."""
+        from dac import names as NM
+        return ", ".join(NM.family(k)[1] for k in keys)
 
     def _dac_start(self, ms: List[str], s: dict) -> Optional[dict]:
         """(the lock held, nothing running) What starting a job with DAC runs does before it begins, whatever starts it

@@ -50,7 +50,7 @@ def test_a_failed_device_check_stops_thd_alone_and_in_a_sequence(ctl, monkeypatc
     assert played == ["dac"], (played, j)                            # the check played, THD did not
     with pytest.raises(Exception) as e:                              # THD alone, after the failed check
         ctl.run("thd")
-    assert getattr(e.value, "code", None) == "dac_not_checked" and "channels" in str(e.value)
+    assert getattr(e.value, "code", None) == "dac_not_checked" and "Channel identification" in str(e.value)
     assert played == ["dac"]
     checked(ctl)                                                     # checked again and good: THD may play
     with ctl.lock:

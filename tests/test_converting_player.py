@@ -804,7 +804,7 @@ def test_later_measurements_go_ahead_and_a_check_stands_for_its_own_choice_alone
     rid = _checked(ctl, owners[NONE][0])
     fmt = "PCM 44.1 kHz 24-bit"
     said = ctl._dac_not_checked("noise", s)
-    assert said.startswith(f"the last DAC check for “the DAC” at {fmt}, run {rid}") and "failed its path checks (rate, continuity)" in said
+    assert said.startswith(f"the last DAC check for “the DAC” at {fmt}, run {rid}") and "failed its path checks (DAC runs at the rate sent, Stream continuity)" in said
     ctl.patch_settings({"dac": {"conversion": CONVERTS}})
     said = ctl._dac_not_checked("noise", ctl.settings)
     assert f"this project's DAC check for “the DAC” at {fmt} was made with Player conversion set to “None”, so" in said
@@ -828,7 +828,7 @@ def test_later_measurements_go_ahead_and_a_check_stands_for_its_own_choice_alone
     assert rec["settings"]["dac"]["conversion"] == CONVERTS and RUN_LINE in rec["results"]["dac"]["record"]["notes"]
     # back to None: the check with the conversion does not stand for it, and the older one failed
     ctl.patch_settings({"dac": {"conversion": NONE}})
-    assert "failed its path checks (rate, continuity)" in ctl._dac_not_checked("noise", ctl.settings)
+    assert "failed its path checks (DAC runs at the rate sent, Stream continuity)" in ctl._dac_not_checked("noise", ctl.settings)
 
 
 def test_the_setting_goes_out_and_comes_back_with_the_settings_and_is_saved_with_the_project(ctl):

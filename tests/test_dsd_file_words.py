@@ -169,6 +169,53 @@ def test_what_is_shown_of_a_saved_run_names_the_check_one_way(route):
     assert res["dac"]["results"][0]["checks"][0]["name"] == "dop"
 
 
+def _by_id(v, at=()):
+    """Every value under a key that something is found by, with where it stands; a notice's rows are such ids too."""
+    if isinstance(v, dict):
+        for k, x in v.items():
+            if k in ("id", "family", "key", "members", "check", "stimulus", "cause", "action") or (k == "rows" and "cause" in v):
+                yield at + (k,), json.dumps(x, sort_keys=True, default=str)
+            yield from _by_id(x, at + (k,))
+    elif isinstance(v, (list, tuple)):
+        for i, x in enumerate(v):
+            yield from _by_id(x, at + (i,))
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_nothing_is_found_by_an_id_that_the_exchange_of_words_changed(route, monkeypatch):
+    """A notice's id, a check's, a family's and a reading's key are on the page what they were before its words were
+    exchanged: the notice of a failed decoding check set aside in 0.78.0 stays set aside."""
+    res = present_run(route)
+    dop = [k for p in res["dac"]["results"] for k in p.get("checks") or [] if k["name"] == "dop"]
+    for k in dop + [c for c in res["dac"]["paths"] if c["name"] == "dop"]:
+        k["word"] = "failed"
+    assert dop
+    doc = {"results": res, "verdict": None, "runId": None}
+    page = PR.present("dac", copy.deepcopy(doc))
+    with monkeypatch.context() as mp:
+        mp.setattr(DF, "shown", lambda v, results: v)
+        plain = PR.present("dac", copy.deepcopy(doc))
+    assert list(_by_id(page)) == list(_by_id(plain)) and len(list(_by_id(page))) > 100
+    assert [n["id"] for n in page["notices"] if n["cause"] == "failed"] == ["failed:DSD arrives whole (DoP)"]
+    assert NM.notice_id("dop", "DSD decoding") == "failed:DSD arrives whole (DoP)"
+    every = [NM.notice_id(f, v[0]) for f, v in NM.FAMILIES.items()]
+    assert [x["id"] for x in DF.shown([{"id": i} for i in every], res)] == every
+    assert [x["id"] for x in DF.said([{"id": i} for i in every], names=False)] == every
+
+
+def test_a_refusal_names_the_failed_check_as_the_page_does(ctl):
+    """"DSD decoding", never the key "dop", in the window's words and the API's."""
+    digital(ctl, source="Test files", format="DSD", dsdRate=2822400)
+    _, res = saved_run(ctl.settings, "DSD64 (2.8224 MHz)", "Test files", ctl._dac_device_id(ctl.settings))
+    res["dac"]["paths"] = [{"name": k, "word": "failed"} for k in ("dop", "channels")]
+    with ctl.lock:
+        ctl.session.add_run("dac", copy.deepcopy(ctl.settings), E.Raw("dac", 192000, {}), res, None)
+        api, say = ctl._dac_not_checked("thd", ctl.settings), ctl._dac_not_checked_say(ctl.settings)
+    assert "failed its path checks (DSD decoding, Channel identification), so" in api
+    assert "failed (DSD decoding, Channel identification). Put right" in say
+    assert not [k for k in NM.CHECKS if NM.family(k)[1] in (k, NM.UNKNOWN_CHECK)]
+
+
 def test_a_run_saved_under_the_earlier_names_is_no_figure_that_moved_when_it_is_recalculated():
     """0.78.0 stored "DoP decoding" in a DSD run's summary and "DoP lock: ..." in a limit's verdict: read as today's
     names on both sides of the comparison, so the names alone never say that a recalculated run differs."""
