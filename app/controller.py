@@ -11222,9 +11222,10 @@ class Controller:
 
     @staticmethod
     def _dac_check_names(keys: Iterable[str]) -> str:
-        """Path checks as the DAC check's page names them, for a refusal a person reads ("DSD decoding", never "dop")."""
+        """Path checks as the DAC check's page names them, for a refusal a person reads ("DSD decoding", never "dop");
+        one the registry doesn't know keeps the name its run holds."""
         from dac import names as NM
-        return ", ".join(NM.family(k)[1] for k in keys)
+        return ", ".join(name if fam else str(k) for k in keys for fam, name in (NM.family(k),))
 
     def _dac_start(self, ms: List[str], s: dict) -> Optional[dict]:
         """(the lock held, nothing running) What starting a job with DAC runs does before it begins, whatever starts it
@@ -11954,7 +11955,8 @@ class Controller:
                     want_src = self._dac_expect_source()
                 dsink = DeviceSink(self._audio_hal(), self._dac_dir(self.DAC_DEVICES), guard=self.DAC_GUARD,
                                    expect_source=want_src)
-            player = DS.file_player(snap, qa, sim_dac=sim, sim_device=sim_dev, **({"sink": dsink} if dsink is not None else {}))
+            player = DS.file_player(snap, qa, sim_dac=sim, **({"sink": dsink} if dsink is not None else {}),
+                                    **({"sim_device": sim_dev} if sim_dev is not None else {}))
             # [design 4.3]: every failed play's timings go to the log, and its record (at most a few to a run) into
             # the project's diagnostics, so one failed play can be looked at afterwards
 

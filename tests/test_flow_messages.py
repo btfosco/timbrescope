@@ -37,7 +37,7 @@ def test_a_failed_path_check_is_named_with_its_run_and_when(ctl):
     with ctl.lock:
         why = ctl._dac_not_checked("thd", ctl.settings)
         made = ctl._dac_last(ctl.settings)[1]
-    assert why and "failed its path check (channels)" in why
+    assert why and "failed its path check (Channel identification)" in why
     assert f"run {rid}" in why, why                                   # which check: its run
     day = Controller._when_words(made)
     assert day and day in why, (day, why)                              # and when it was made
