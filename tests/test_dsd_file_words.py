@@ -104,6 +104,24 @@ def test_a_check_of_0_78_0_on_file_playback_counts_and_compares_as_today(ctl, ra
     assert RA.as_read(made_now) == RA.as_read(rec)                # no word reads as a figure that moved
 
 
+def test_a_recording_compared_on_its_own_reads_both_sides_in_todays_words(ctl, monkeypatch):
+    """A run of 0.78.0 recalculated from its file, with no project open, says the same as from the project: nothing differs
+    where only the words did, a figure that moved still does, and the file stays as it was."""
+    digital(ctl, source="Test files", format="DSD", dsdRate=2822400)
+    s, res = saved_run(ctl.settings, "DSD64 (2.8224 MHz) over DoP", "Test files")
+    rid = ctl.session.add_run("dac", s, E.Raw("dac", 192000, {}, {"source": "dac"}), copy.deepcopy(res), None)["id"]
+    monkeypatch.setitem(E.ANALYSE, "dac", lambda raw, s: DF.today(copy.deepcopy(res)))
+    runs = ctl.session.path / "runs"
+    before = (runs / f"{rid}.json").read_bytes()
+    alone, within = RA.analyse_file(runs / f"{rid}.npz"), RA.analyse_again(ctl.session, rid)
+    assert within["sameAsKept"] is True and alone["differences"] == [] and alone["sameAsKept"] is True
+    moved = copy.deepcopy(res)
+    moved["dac"]["l2V"] = 2.1
+    monkeypatch.setitem(E.ANALYSE, "dac", lambda raw, s: DF.today(copy.deepcopy(moved)))
+    assert RA.analyse_file(runs / f"{rid}.npz")["differences"] == ["results.dac.l2V"]
+    assert (runs / f"{rid}.json").read_bytes() == before
+
+
 def test_a_run_over_dop_and_one_of_pcm_keep_every_word(ctl):
     for route, fmt in (("Audio device", "DSD64 (2.8224 MHz) over DoP"), ("Audio device", "PCM 48 kHz 24-bit"),
                        ("Test files", "PCM 48 kHz 24-bit")):
