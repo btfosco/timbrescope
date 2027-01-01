@@ -75,7 +75,7 @@ def test_dsd1024_over_dop_is_refused_with_its_cause(rate):
     mhz = {45158400: "2.8224 MHz", 49152000: "3.072 MHz"}[rate]
     assert e.value.code == "not_offered"
     assert "DSD1024" in e.value.words and mhz in e.value.words and "1.536 MHz" in e.value.words
-    assert "DSD512 or lower" in e.value.words and "File playback" in e.value.words
+    assert e.value.words.endswith("To measure at DSD1024, set Signal source to File playback and Playback mode to Manual.")
 
 
 def test_the_list_ends_at_dsd1024_and_a_rate_outside_it_is_no_dsd_rate():

@@ -132,7 +132,7 @@ def test_nothing_is_read_against_a_stream_that_is_not_the_one_played(run, fresh)
     res = fresh.analyse(raw, run.s)
     assert _bad(res) == [("digest-differs", "dsd:t0")]
     said = next(c["text"] for c in res["checks"] if c.get("reason") == "digest-differs")
-    assert "so the part is left out" in said
+    assert said.startswith("Part dsd:t0 is left out: its signal could not be made again exactly as it was played (digest sha256:000")
     assert set(res["dac"]["record"]["signals"]) == set(res["dac"]["record"]["dsd"]) == {"dsd:t20", "dsd:t60"}
     for x in res["dac"]["results"]:
         assert "dsd:t0" not in (x["record"].get("streams") or {})
@@ -148,5 +148,5 @@ def test_a_record_that_does_not_say_what_was_rendered_is_read_as_it_was(run, fre
     res = fresh.analyse(raw, run.s)
     assert _bad(res) == [("digest-differs", n) for n in PARTS]
     said = next(c["text"] for c in res["checks"] if c.get("reason") == "digest-differs")
-    assert "so what was compared is not what was sent" in said
+    assert said.startswith("Part dsd:t0 was compared with a signal that is not exactly the one played: ") and "left out" not in said
     assert sum(r.get("value") is not None for x in res["dac"]["results"] for r in x["readings"]) > 100

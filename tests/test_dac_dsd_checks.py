@@ -479,7 +479,7 @@ def test_the_help_topic_says_what_is_open_as_the_record_has_it():
     """The topic of the DSD profiles' own checks names the open items: its figures are the record's."""
     from dac import names as NM
     text = " ".join(NM.check_topics()["check_dsdprofile"]["paras"])
-    assert "No run repeats these checks" in text
+    assert "The checks are not repeated in a run" in text
     found = C.PROFILE_FINDINGS
     low, high = found[(("quiet", 2822400), "3")], found[(("high-level", 2822400), "3")]
     assert "up to −130 dB SA-CD" in low and "up to −110 dB SA-CD" in high
