@@ -889,18 +889,18 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     # the facts, then the counts
     from .controller import Controller as _C
     stops = _C._dac_failed_paths(res)
-    # (a recalculation with a part left out clears nothing that failed before it, so it doesn't say that they can:
-    # Controller._dac_stopped_by)
-    less = copied and _C._dac_part_left_out(res)
+    # (a recalculation that the gate passes over doesn't say that they can)
+    over = _C._dac_counts_not(copied, res)
+    no = "A part of this recalculation could not be read as it was played, so it does not count"
     if failed:
         names = (out.get("checkTable") or {}).get("failedNames") or [r["name"] for r in failed]
         head, tail = (("Measurements wait: ", " Put right what it found, then run the DAC check again.") if stops
-                      else ("A test signal is left out of this check: " if less else "Measurements can go ahead: ", ""))
+                      else (no + ": " if over else "Measurements can go ahead: ", ""))
         return {"level": "bad", "text": T.minus(head + ". ".join(names) + "." + tail + " " + body + " " + counted[:1].upper() + counted[1:])}
     short = [r for r in checks if r["label"] != "confirmed" and r.get("reason") != "not-played" and not r.get("nothingToCompare")]
     level = "warn" if short else "ok"
     return {"level": level, "text": T.minus(("Measurements wait: put right what it found, then run the DAC check again. " if stops
-                                             else "A test signal is left out of this check. " if less
+                                             else no + ". " if over
                                              else "Measurements can go ahead. ") + body + " " + counted[:1].upper() + counted[1:])}
 
 

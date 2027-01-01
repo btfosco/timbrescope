@@ -3647,7 +3647,10 @@ test files in demo mode, the simulated DAC that played them; where the project h
 format made otherwise (on the other output, in demo mode or not, with another simulated DAC), the refusal and
 `checkedWords` say how it was made. The same 409 answers, naming the checks, when the latest
 such check failed a path check other than word length (the read-back, rate, level, continuity, channels, DSD decoding or
-de-emphasis), until the DAC is checked again. A word length the check found is carried, not refused; none is carried
+de-emphasis), until the DAC is checked again. A recalculated check that could not read every part as it was played (a
+`checks` entry with the id `part.unreadable`) and failed no such path check is passed over here, as if it were not in the
+project; a refusal then names it ("Run r0007 is a recalculation in which a part could not be read as it was played, so it
+does not count."). A word length the check found is carried, not refused; none is carried
 from a toggle check that did not find it (`figures.bitsInUseFound` false) or where a channel's later toggles are what
 a shorter word's dither explains (`ditheredFrom`); a `cannot tell` carries none, whatever its doubt: later runs dither
 at `dac.inputBits` or the format's width.

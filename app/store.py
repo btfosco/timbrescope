@@ -731,8 +731,7 @@ def read_taken(files: List[_Taken]) -> Optional[List[_Taken]]:
 def read_kept(path) -> Tuple[Raw, Optional[dict]]:
     """A kept capture and, when it is there, the record beside it (rNNNN.json next to rNNNN.npz: the settings the run
     was made and analysed with, its results and verdict, a JSON file in the program's own layout); None when the
-    capture stands alone [design F10 step 1, 4]. Its results as Session.run_record reads them, in today's words; the file
-    itself is never rewritten."""
+    capture stands alone [design F10 step 1, 4]."""
     p = Path(path)
     raw = read_capture(p)
     rec = None
@@ -742,8 +741,6 @@ def read_kept(path) -> Tuple[Raw, Optional[dict]]:
             rec = json.load(f)
         if not isinstance(rec, dict):
             rec = None
-        else:
-            DF.today(rec.get("results"))
     return raw, rec
 
 
@@ -1199,26 +1196,11 @@ class Session:
     def of_sequence(self, record: Optional[dict]) -> bool:
         """Whether a test sequence's step made the run of this project (of_sequence), also where the run that it was recalculated
         from is in the trash."""
-        return of_sequence(record, self._any_record)
-
-    def origin_record(self, rid: str) -> Optional[dict]:
-        """The record of the run that run `rid` was recalculated from, from the trash where it went there, or None where there
-        is none to read: purged, or in another project (an imported run names a run of its own). Its `id` is its number."""
-        rec = self._any_record(rid)
-        was = rec.get("reanalysedFrom") or {}
-        if rec.get("importedFrom") or not was.get("id"):
-            return None
-        try:
-            got = self._any_record(str(was["id"]))
-        except (OSError, ValueError, KeyError):
-            return None
-        return dict(got, id=str(was["id"])) if isinstance(got, dict) and got.get("created") == was.get("created") else None
-
-    def _any_record(self, rid: str) -> dict:
-        """A run's record as its file holds it, here or in the trash."""
-        p = self._file("runs", rid, "json")
-        with open(p if p.exists() else self._file("trash", rid, "json"), encoding="utf-8") as f:
-            return json.load(f)
+        def read(rid):
+            p = self._file("runs", rid, "json")
+            with open(p if p.exists() else self._file("trash", rid, "json"), encoding="utf-8") as f:
+                return json.load(f)
+        return of_sequence(record, read)
 
     def _stored_record(self, rid: str) -> dict:
         """A run's record exactly as its file holds it."""
