@@ -27,11 +27,11 @@ def test_the_format_choices_follow_the_route_both_ways(app):
     assert "not offered" not in files and "disabled>" not in files
     assert re.search(r'<option value="384000">384 kHz</option>', files)
     dsd, _ = _format(c, ctl, tmp, format="DSD")
-    assert "not offered" not in dsd and "doesn’t take DSD by DoP" not in dsd
+    assert "not offered" not in dsd and "DSD isn’t sent to this device" not in dsd
     back, _ = _format(c, ctl, tmp, source="Audio device", format="PCM")
     assert re.search(r'<option value="384000" disabled>384 kHz \(not offered by ', back)
     back_dsd, _ = _format(c, ctl, tmp, format="DSD")
-    assert "doesn’t take DSD by DoP" in back_dsd
+    assert "DSD isn’t sent to this device" in back_dsd
 
 
 def _hint(c, ctl, tmp, bits, input_bits):

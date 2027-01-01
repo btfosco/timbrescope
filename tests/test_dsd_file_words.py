@@ -147,7 +147,8 @@ def test_the_check_of_the_decoded_tone_has_one_name_on_both_routes():
     assert NM.CHECKS["dop"] == "dop" and NM.FAMILIES["dop"][0] == "DSD decoding"
     topic = NM.check_topics()["check_dop"]
     assert topic["title"] == "DSD decoding" and "“DoP decoding”" in topic["paras"][-1]
-    assert "Over DoP, a hiss means that the DAC did not lock to DoP; from a player, that the DAC did not take the stream as DSD." in topic["paras"][0]
+    assert ("A hiss means that the DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock."
+            in topic["paras"][0])
     assert "is sent as DoP" not in topic["paras"][0]
     for name in ("dop", "dsdlock"):
         assert not OLD_NAMES.search(json.dumps([NM.FAMILIES[name], NM.INFO[name]], ensure_ascii=False)), name
@@ -335,10 +336,10 @@ def test_while_a_dsd_signal_is_made_the_progress_line_says_so_and_which(tmp_path
                 pause=lambda words, details: player(details["number"]))
     ctx.dac_state_dir, ctx.dac_files_dir = tmp_path / "state", tmp_path / "files"
     raw = DS.acquire(ctx, "thd")
-    making = [w for w in said if w.startswith("Making the test signal")]
+    making = [w for w in said if w.startswith("Making ")]
     tones = ["Tone at 0 dB SA-CD", "Tone at −20 dB SA-CD"]
     if route == "Test files":
-        assert making == [f"Making the test signal {i + 1} of 2: {t}" for i, t in enumerate(tones)]
+        assert making == [f"Making test signal {i + 1} of 2: {t}" for i, t in enumerate(tones)]
         assert said[:2] == making and raw.meta["format"] == "DSD64 (2.8224 MHz)"          # both before a file plays
     else:
         assert making == [f"Making the test signal: {t}" for t in tones]

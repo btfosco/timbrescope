@@ -740,8 +740,8 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
         # a DSD reading stands beside its stream's own figures throughout (dac.meas.dsd, the DoP check), so nothing of the
         # part is read against another stream; a record made before this was kept is read as it was, with the check below
         checks.append({"level": "bad", "id": "part.unreadable", "reason": "digest-differs", "part": name, "text": (
-            f"The signal of part {name} made again from its description does not match the digest recorded when it "
-            f"was played, so the part is left out: {digest or 'none recorded'} against {getattr(sent, 'digest', '')}.")})
+            f"Part {name} is left out: its signal could not be made again exactly as it was played "
+            f"({_digests(digest, sent)}).")})
         return None
     cap = _capture(raw, name, "", spec, digest or getattr(sent, "digest", ""), entry.get("meta") or {}, rng,
                    bool(entry.get("overloaded")))
@@ -785,14 +785,18 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
     return part, rep
 
 
+def _digests(recorded: Any, sent: Any) -> str:
+    """The digest a part's signal had when it was played, and the one it has made again, in words."""
+    return f"{f'digest {recorded}' if recorded else 'no digest'} recorded, {getattr(sent, 'digest', '')} now"
+
+
 def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], checks: List[Dict[str, str]],
                    digest_ok: bool) -> None:
     name = part.name
     if not digest_ok:
         checks.append({"level": "bad", "id": "part.unreadable", "reason": "digest-differs", "part": name, "text": (
-            f"The signal of part {name} made again from its description does not match the digest recorded when it "
-            f"was played, so what was compared is not what was sent: {entry.get('digest') or 'none recorded'} "
-            f"against {getattr(part.sent, 'digest', '')}.")})
+            f"Part {name} was compared with a signal that is not exactly the one played: it could not be made again as it "
+            f"was ({_digests(entry.get('digest'), part.sent)}).")})
     m = part.capture.meta
     if m.get("pastSignalEnd"):
         notes.append(f"{name}: {m.get('pastSignalEndWords') or 'the record ran past the end of the signal.'}")

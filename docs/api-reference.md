@@ -893,7 +893,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `dac_device_gone` | 409 | No device with the identifier … is attached. |
 | `dac_file_not_heard` | 409 | File …, …, was not heard: … |
 | `dac_file_too_long` | 409 | The sweeps, marks and silences of the test file last …, but one recording at … holds …. Choose fewer sweep averages, a shorter time window or a shorter sweep. |
-| `dac_format_not_offered` | 400 | … does not accept DSD over DoP: choose PCM, or a device that offers DSD. |
+| `dac_format_not_offered` | 400 | Timbrescope does not send DSD to …, because it is not known to accept DSD over DoP. Choose PCM, or set Signal source to File playback and Playback mode to Manual. |
 | `dac_hookup_not_confirmed` | 409 | Confirm the DAC hookup before anything plays to the DAC: |
 | `dac_live_not_offered` | 409 | Continuous mode isn't offered for a DAC fed from a digital source. |
 | `dac_no_person` | 409 | Test files are played by someone at the bench, file by file, when asked: this run has no one to ask, so it can't use them. |

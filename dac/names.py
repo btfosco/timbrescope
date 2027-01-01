@@ -251,9 +251,9 @@ INFO = {
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
                 "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
                 "both.",
-    "dop": "A DSD tone is played and the decoded tone is read for its level, noise and THD+N against the stream as sent. "
-           "Confirmed when they match; it shows the stream decoded, not that every bit arrived. Over DoP, a hiss means "
-           "that the DAC did not lock to DoP; from a player, that the DAC did not take the stream as DSD.",
+    "dop": "A DSD tone is played. The level, noise and THD+N of the decoded tone are compared with those of the stream as "
+           "sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means that the "
+           "DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock.",
     "deemphasis": "The response is read where CD de-emphasis (50/15 µs) would cut it by 0.3 dB or more. Confirmed when "
                   "it stays flat there; failed when it follows that curve.",
     "bitforbit": "It would compare the codes sent with those the DAC receives. This version does not make this check, so "
@@ -261,10 +261,9 @@ INFO = {
     "staircase": "A slow staircase of the smallest steps (one LSB at a time) is played, averaged over its cycles, and "
                  "each step's level read, channel by channel. Confirmed when every step rises by more than three times "
                  "the scatter of a rise; failed when one falls by that much; inconclusive when a step moves less.",
-    "dsdprofile": "Each profile of the DSD modulator, Low noise and High level at every DSD rate, was checked on its own "
-                  "when it was made: for repeating patterns, idle tones, harmonics and noise against level, overloads "
-                  "and its stability. No run repeats these checks, so no run shows this one. Some of them are still "
-                  "open, as said below.",
+    "dsdprofile": "Each DSD modulator, Low noise or High level, was checked at every DSD rate when it was made. The checks "
+                  "cover repeating patterns, idle tones, harmonics and noise against level, overloads, and stability. The "
+                  "checks are not repeated in a run, so they do not appear in its results. Some are still open: see below.",
     "procedure": "Each step of the analysis runs on its own; one that stops with an error leaves its results as "
                  "dashes with the error beside them, and the rest of the run stands. Failed names the step: measure "
                  "again, and keep the run if it repeats.",
@@ -276,8 +275,8 @@ INFO = {
             "enough on that record. The results it holds back are counted here.",
     "notbuilt": "Some results of this measurement are not made by this version of the program. They are shown as "
                 "dashes and named here; nothing else of the run depends on them.",
-    "dsdlock": "The DSD decoding check made again on the run's DSD tones: each decoded tone at its level, its noise held "
-               "against the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone "
+    "dsdlock": "The DSD decoding check made again on the run's DSD tones: each decoded tone at its level, its noise "
+               "compared with the stream's own, and every tone searched for a loss of lock (a burst of hiss). Failed: a tone "
                "was not decoded, or lost lock; otherwise it says what could not be shown.",
     "parts": "Every signal played must be heard, match what was sent and be analysed. One not heard whole is left out "
              "of the run; one that could not be matched or analysed is named. Measure again to read them.",
@@ -968,13 +967,14 @@ INFO_MORE: Dict[str, Tuple[str, ...]] = {
         "At DSD64 three profiles have open checks: Low noise in both rate families, and High level in the 44.1 kHz family. "
         "A tone between about −60 and −25 dB SA-CD brings out small odd harmonics that belong to the modulator, up to "
         "−130 dB SA-CD with Low noise and −110 dB SA-CD with High level, and the noise beside a tone at −60 dB SA-CD "
-        "isn’t shaped as designed. With Low noise the check for repeating patterns is inconclusive too: at a DC "
-        "above the profile’s highest level the modulator becomes unstable.",
+        "isn’t shaped as designed. With Low noise, the check for repeating patterns is also inconclusive, because "
+        "the modulator becomes unstable with a DC input above its highest level.",
         "At DSD512 and DSD1024 the check of the idle tone is inconclusive with every profile, because the tone is under "
         "the noise of the stream.",
         "High level at DSD1024 in the 44.1 kHz family failed the check for patterns in the modulator’s error. At "
         "0 dB SA-CD the autocorrelation of the error departs from its expected value by up to 0.0216, and the limit is "
-        "0.0212. With 1000 other dither sequences it went over the limit twice. White noise goes over it in about 7 of 1000 records.",
+        "0.0212. With 1000 other dither sequences it went over the limit twice. For comparison, white noise goes over "
+        "the limit in about 7 of 1000 records.",
     ),
 }
 

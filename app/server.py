@@ -1540,7 +1540,7 @@ DAC_REFUSALS = (
     ApiError(409, "dac_path_not_exact", "The path to the DAC can't be made exact: {words} (condition names the one that failed: rate, format, volume, sole_use or transport)."),
     ApiError(409, "dac_device_busy", "Another session has this device open, or sole use of it is held by another program."),
     ApiError(409, "dac_device_gone", "No device with the identifier {id} is attached."),
-    ApiError(400, "dac_format_not_offered", "{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD."),
+    ApiError(400, "dac_format_not_offered", "Timbrescope does not send DSD to {device}, because it is not known to accept DSD over DoP. Choose PCM, or set Signal source to File playback and Playback mode to Manual."),
     ApiError(409, "dop_not_locked", "The DAC did not lock to the DoP stream: the DSD it carries was not decoded."),
     ApiError(409, "dac_not_built", "Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now."),
     ApiError(409, "dac_file_not_heard", "File {number}, {name}, was not heard: {why}"),

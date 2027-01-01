@@ -3993,7 +3993,7 @@
    "hover": "Whether this computer or you play the test files.",
    "title": "Playback mode",
    "paras": [
-    "Automatic: the program plays each test file itself, as its part of the measurement comes up, and nobody is asked anything: the progress line names the part being measured. Where the program can reach this computer’s audio devices, it plays to the Playback device chosen under this setting, with sole use of it: before each file it sets the device’s rate to the file’s and reads it back, unmutes it and sets its volume to full (0 dB), and afterwards puts back what it set and says at once anything it could not. Where it cannot (no Playback device is offered), the files play to this computer’s sound output as Audio MIDI Setup has it: you choose the DAC there, set its rate and word length to the DAC page’s and its volume to full, as the hookup sheet asks. PCM only: DSD needs a player that sends DoP untouched. The samples leave the program exactly; whether they reach the DAC bit for bit is not yet confirmed on a real DAC at the bench.",
+    "Automatic: the program plays each test file itself, as its part of the measurement comes up, and nobody is asked anything: the progress line names the part being measured. Where the program can reach this computer’s audio devices, it plays to the Playback device chosen under this setting, with sole use of it: before each file it sets the device’s rate to the file’s and reads it back, unmutes it and sets its volume to full (0 dB), and afterwards puts back what it set and says at once anything it could not. Where it cannot (no Playback device is offered), the files play to this computer’s sound output as Audio MIDI Setup has it: you choose the DAC there, set its rate and word length to the DAC page’s and its volume to full, as the hookup sheet asks. With a real DAC, Automatic plays PCM only. For DSD, choose Manual and use a player that sends the DSD untouched. The samples leave the program exactly; whether they reach the DAC bit for bit is not yet confirmed on a real DAC at the bench.",
     "A part that isn’t heard is played again at once, up to five times in all, each time after a longer lead-in (none, then 1.5 s and 3 s of very quiet noise, then a quiet 200 Hz tone), for a DAC that mutes or takes a while to lock when a stream starts. A play that ran short or was disturbed is played again the same way. A part still not heard, or not played cleanly, after five plays is left out, and the result says which and why in one line; the rest of the measurement stands. Every play’s timings are saved in the run’s record. If nothing at all is heard in the first two parts, the run stops and says so.",
     "Manual: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue. A file is known by its number alone. Test files you wrote for your player before a setting changed (Generator level, dither, word length) carry the same numbers as the new ones the run asks for, so the run checks each capture against both, by the level of its tone against the file’s own pilot tone. Where the old files were played, the run stops there: nothing of that signal is saved, nothing more is asked for, and it says so (“The test file played for … was written with other settings (−1 dBFS where the setting gives −7 dBFS). The run was stopped. Write the test files again and play the new ones. Stop your player now.”). Where the capture cannot tell (the two levels less than 3 dB apart, a tone far from the pilot’s frequency, a pilot that clipped, a DSD file, or only dither or word length changed, which a capture does not show), the checks say so with the cause, and the readings stand."
    ],
@@ -4018,7 +4018,7 @@
    "paras": [
     "The output the DAC is on, as this computer names it. It is chosen by the device’s own identifier, never its name, because two DACs of one model share a name. Anything connected to that output plays the test signals at full level.",
     "With File playback played by this computer, the program plays the files to it, with sole use; with Audio device, it plays the codes to it. A device another program holds or is playing through is marked, and refused until that program lets go; an output this computer reports as its own loudspeakers is refused. If it is this computer’s default output, the computer’s other sound is silent while a run plays; the default output itself is never changed.",
-    "It belongs to this computer: it is saved in the project, but left out of an exported settings file, so that a file taken to another Mac never names a device that isn’t there. In demo mode four simulated DACs are offered: one with a sharp linear-phase filter, 2 V RMS at full scale and PCM up to 384 kHz; one with a slow filter, a volume control and mute of its own, 2 V RMS and PCM up to 192 kHz; one that takes DSD by DoP up to DSD128, with a minimum-phase filter, 3 V RMS and PCM up to 384 kHz; and one that takes DSD by DoP up to DSD512, with a minimum-phase filter and 2.5 V RMS."
+    "It belongs to this computer: it is saved in the project, but left out of an exported settings file, so that a file taken to another Mac never names a device that isn’t there. In demo mode four simulated DACs are offered: one with a sharp linear-phase filter, 2 V RMS at full scale and PCM up to 384 kHz; one with a slow filter, a volume control and mute of its own, 2 V RMS and PCM up to 192 kHz; one that takes DSD over DoP up to DSD128, with a minimum-phase filter, 3 V RMS and PCM up to 384 kHz; and one that takes DSD over DoP up to DSD512, with a minimum-phase filter, 2.5 V RMS and PCM up to 1536 kHz."
    ],
    "risks": {
     "dac.device": "Anything connected to the output chosen plays the test signals at full level."
@@ -4027,7 +4027,7 @@
   "dac_format": {
    "title": "Format",
    "paras": [
-    "PCM: integer codes at a sample rate and word length. DSD: a 1-bit stream at several megahertz, which this computer can only carry inside PCM frames (DSD over PCM, DoP). The program sends no DSD to an audio device of this computer, because it can’t know that a DAC decodes DoP: measure such a DAC with PCM, or in DSD with test files that you play from a player of your own. In demo mode two of the simulated DACs take DSD by DoP.",
+    "PCM: integer codes at a sample rate and word length. DSD: a 1-bit stream at several megahertz, which this computer can only carry inside PCM frames (DSD over PCM, DoP). The program sends no DSD to an audio device of this computer, because it can’t know whether the DAC decodes DoP. Measure that DAC with PCM, or use File playback with your own player for DSD. In demo mode two of the simulated DACs take DSD over DoP.",
     "Each check and measurement is for the format chosen; a sequence can repeat itself over several (Sequence formats)."
    ]
   },
@@ -4061,7 +4061,7 @@
    "title": "DSD rate",
    "paras": [
     "Multiples of 2.8224 MHz (DSD64, DSD128, DSD256, DSD512, DSD1024) and of 3.072 MHz (the 48 kHz family). File playback writes test files at all of them.",
-    "An audio device of this computer gets no DSD at any rate: the program can’t know that a DAC decodes DoP, so it refuses. Only the two DSD-capable DACs of the demo take DSD over DoP, one up to DSD128 and one up to DSD512. DoP needs a PCM rate of a sixteenth of the DSD rate: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256, 1411.2 kHz for DSD512 (192, 384, 768 and 1536 kHz for the 48 kHz family). DSD1024 would need 2.8224 or 3.072 MHz, and the program does not send DoP that fast. A rate above what the simulated DAC accepts is reported as out of reach, not as a fault.",
+    "The program sends no DSD to an audio device of this computer at any rate, because it can’t know whether the DAC decodes DoP. Only the two DSD-capable DACs of the demo take DSD over DoP, one up to DSD128 and one up to DSD512. DoP needs a PCM rate of a sixteenth of the DSD rate: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256, 1411.2 kHz for DSD512 (192, 384, 768 and 1536 kHz for the 48 kHz family). DSD1024 would need a PCM rate of 2.8224 or 3.072 MHz, which the program does not support. If the simulated DAC does not accept a rate, the program reports the rate as out of reach, not as a fault.",
     "The program makes each test signal before it plays. The higher the DSD rate, the longer that takes and the more memory it needs: a signal of 10 s at DSD1024 takes minutes and several GB. The progress line names the signal that is being made."
    ]
   },
@@ -4069,7 +4069,7 @@
    "title": "DSD transport",
    "paras": [
     "DoP (DSD over PCM): each 24-bit frame carries a marker in its top 8 bits and 16 DSD bits under it, the markers alternating 0x05 and 0xFA. A DAC switches to DSD after 32 unbroken markers and back on one missing, so the path must be exact: after any volume change or rate conversion the DAC plays the stream as PCM, a hiss near −50 dBFS with the test tone about 54 dB low, and the DSD decoding check says so.",
-    "The program sends DoP only to the two DSD-capable DACs of the demo, up to DSD512. It refuses DSD to an audio device of this computer at every rate, because it can’t know that the DAC decodes DoP. With File playback the player of the files decides how the DSD reaches the DAC, so this setting is not shown there and the results do not say DoP.",
+    "The program sends DoP only to the two DSD-capable DACs of the demo, up to DSD512. It refuses DSD to an audio device of this computer at every rate, because it can’t know whether the DAC decodes DoP. With File playback, the player decides how the DSD reaches the DAC, so this setting is not shown and the results do not mention DoP.",
     "Native DSD is reserved for later; it is not on offer."
    ]
   },
@@ -4281,7 +4281,7 @@
    "hover": "Formats a sequence runs once for each, in turn.",
    "title": "Sequence formats",
    "paras": [
-    "A list of formats, commas between them, for a sequence to run once in each: a rate and word length (44.1k/16, 48k/24, 96000/24) or a DSD rate (DSD64, DSD128, DSD256, DSD512, DSD1024; DSD64-48k and so on for the 48 kHz family). Empty: the one format set above.",
+    "A list of formats, separated by commas. The sequence runs once in each: a rate and word length (44.1k/16, 48k/24, 96000/24) or a DSD rate (DSD64, DSD128, DSD256, DSD512, DSD1024; DSD64-48k and so on for the 48 kHz family). Empty: the one format set above.",
     "Each entry is checked when it is typed; one that isn’t a format the program offers is refused, naming it."
    ]
   },
@@ -4410,10 +4410,10 @@
   "dop": {
    "title": "DoP (DSD over PCM)",
    "paras": [
-    "The way DSD reaches a DAC over a link that carries PCM only, as a computer’s audio output does. Each 24-bit PCM frame carries 16 DSD bits for its channel, oldest first, under an 8-bit marker that alternates between two values from one frame to the next (the DoP open standard, version 1.1). The PCM rate is the DSD rate over 16: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256, 1411.2 kHz for DSD512 (192, 384, 768 and 1536 kHz for the 48 kHz family), so the highest PCM rate the DAC accepts sets the DSD rates within reach. The program itself sends DoP only to the two DSD-capable DACs of the demo, up to DSD512, and none to an audio device of this computer, because it can’t know that a DAC decodes DoP.",
+    "The way DSD reaches a DAC over a link that carries PCM only, as a computer’s audio output does. Each 24-bit PCM frame carries 16 DSD bits for its channel, oldest first, under an 8-bit marker that alternates between two values from one frame to the next (the DoP open standard, version 1.1). The PCM rate is the DSD rate over 16: 176.4 kHz for DSD64, 352.8 kHz for DSD128, 705.6 kHz for DSD256, 1411.2 kHz for DSD512 (192, 384, 768 and 1536 kHz for the 48 kHz family), so the highest PCM rate the DAC accepts sets the DSD rates within reach. The program sends DoP only to the two DSD-capable DACs of the demo, up to DSD512.",
     "A DAC switches to DSD after 32 frames in a row carry the marker on every channel, and back to PCM at one missing marker. So the program runs the markers without a break from before the signal to after it, with half a second or more of DSD’s silence pattern at each end and the signal faded in and out.",
     "DoP needs the 24-bit path exact: any volume change or rate conversion destroys it. A DAC that doesn’t recognise the stream plays it as PCM: a hiss near −50 dBFS, with the test tone about 54 dB under full scale. That is also what “not locked” looks like, so the program’s witness is the decoded tone at its expected level, its noise and distortion beside the stream’s own as sent. The marker’s own tone, at half the PCM rate, is not used: at DSD64 only 384 kHz sample rate would reach it, and a DAC’s filter may remove it.",
-    "DSD test files are written as DSF or DSDIFF, up to DSD1024; their player decides how it sends them on, as DoP or as DSD. Native DSD from the program itself has a place set aside for it and is not built."
+    "DSD test files are written as DSF or DSDIFF, up to DSD1024. The player decides whether to send them as DoP or as native DSD. The program does not send native DSD."
    ]
   },
   "digital_zero": {
@@ -4488,7 +4488,7 @@
    "title": "DAC: DSD",
    "paras": [
     "The DSD measurements, at each DSD rate in the DAC page’s Formats: the output at 0 dB SA-CD and the offset against PCM full scale; THD+N and harmonics at 0, −20 and −60 dB SA-CD and against frequency; the dynamic range and idle noise, with the modulator fed zero and the silence pattern reported apart (a DAC may mute on the pattern); the noise above the audio band; the DAC’s filter, from the modulator’s own noise; the response; the level sweep, with the maximum input level (DSD) and low-level tones against level; the same tone from two modulator profiles compared, to tell the stream’s artefacts from the DAC’s, with the low-level tones again; the two tone pairs; polarity (a one should give a rising voltage). Not yet in the set: a tone on a small DC offset, the other half of telling those artefacts apart (this program cannot yet make a DSD tone on an offset).",
-    "Every figure stands beside the stream’s own as sent: one within 9.54 dB of it is limited by the test signal. AES17-2020 defines nothing for DSD, so a figure made by its method is named “by the method of AES17-2020”, with the clause and 0 dB SA-CD as reference. Without a low-pass filter ahead of the analyzer to compare against, each result says that the analyzer’s own reaction to the DAC’s ultrasonic noise is not ruled out. The demo’s simulated DACs get DSD as DoP; with File playback the files’ player decides how it reaches the DAC."
+    "Every figure stands beside the stream’s own as sent: one within 9.54 dB of it is limited by the test signal. AES17-2020 defines nothing for DSD, so a figure made by its method is named “by the method of AES17-2020”, with the clause and 0 dB SA-CD as reference. Without a low-pass filter ahead of the analyzer to compare against, each result says that the analyzer’s own reaction to the DAC’s ultrasonic noise is not ruled out. The simulated DACs receive DSD over DoP. With File playback, the player decides how the DSD reaches the DAC."
    ]
   },
   "run_checks": {
@@ -4630,7 +4630,7 @@
    "hover": "The decoded DSD tone at its level, with the stream's own noise.",
    "title": "DSD decoding",
    "paras": [
-    "A DSD tone is played and the decoded tone is read for its level, noise and THD+N against the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. Over DoP, a hiss means that the DAC did not lock to DoP; from a player, that the DAC did not take the stream as DSD.",
+    "A DSD tone is played. The level, noise and THD+N of the decoded tone are compared with those of the stream as sent. Confirmed when they match; it shows the stream decoded, not that every bit arrived. A hiss means that the DAC did not decode the stream as DSD. Over DoP, it means that the DAC did not lock.",
     "Earlier versions called this check “DSD over PCM”, then “DoP decoding”."
    ]
   },
@@ -4662,11 +4662,11 @@
    "hover": "Checks on the DSD modulator that made the test signals.",
    "title": "DSD modulator behaves",
    "paras": [
-    "Each profile of the DSD modulator, Low noise and High level at every DSD rate, was checked on its own when it was made: for repeating patterns, idle tones, harmonics and noise against level, overloads and its stability. No run repeats these checks, so no run shows this one. Some of them are still open, as said below.",
+    "Each DSD modulator, Low noise or High level, was checked at every DSD rate when it was made. The checks cover repeating patterns, idle tones, harmonics and noise against level, overloads, and stability. The checks are not repeated in a run, so they do not appear in its results. Some are still open: see below.",
     "From DSD128 to DSD256 every profile passed all the checks.",
-    "At DSD64 three profiles have open checks: Low noise in both rate families, and High level in the 44.1 kHz family. A tone between about −60 and −25 dB SA-CD brings out small odd harmonics that belong to the modulator, up to −130 dB SA-CD with Low noise and −110 dB SA-CD with High level, and the noise beside a tone at −60 dB SA-CD isn’t shaped as designed. With Low noise the check for repeating patterns is inconclusive too: at a DC above the profile’s highest level the modulator becomes unstable.",
+    "At DSD64 three profiles have open checks: Low noise in both rate families, and High level in the 44.1 kHz family. A tone between about −60 and −25 dB SA-CD brings out small odd harmonics that belong to the modulator, up to −130 dB SA-CD with Low noise and −110 dB SA-CD with High level, and the noise beside a tone at −60 dB SA-CD isn’t shaped as designed. With Low noise, the check for repeating patterns is also inconclusive, because the modulator becomes unstable with a DC input above its highest level.",
     "At DSD512 and DSD1024 the check of the idle tone is inconclusive with every profile, because the tone is under the noise of the stream.",
-    "High level at DSD1024 in the 44.1 kHz family failed the check for patterns in the modulator’s error. At 0 dB SA-CD the autocorrelation of the error departs from its expected value by up to 0.0216, and the limit is 0.0212. With 1000 other dither sequences it went over the limit twice. White noise goes over it in about 7 of 1000 records.",
+    "High level at DSD1024 in the 44.1 kHz family failed the check for patterns in the modulator’s error. At 0 dB SA-CD the autocorrelation of the error departs from its expected value by up to 0.0216, and the limit is 0.0212. With 1000 other dither sequences it went over the limit twice. For comparison, white noise goes over the limit in about 7 of 1000 records.",
     "Earlier versions called this check “DSD profile”."
    ]
   },
@@ -5741,7 +5741,7 @@
    "hover": "Every DSD tone decoded, with no moment of hiss.",
    "title": "DSD locks and stays locked",
    "paras": [
-    "The DSD decoding check made again on the run's DSD tones: each decoded tone at its level, its noise held against the stream's own, and every tone searched for a moment out of lock (a burst of hiss). Failed: a tone was not decoded, or lost lock; otherwise it says what could not be shown."
+    "The DSD decoding check made again on the run's DSD tones: each decoded tone at its level, its noise compared with the stream's own, and every tone searched for a loss of lock (a burst of hiss). Failed: a tone was not decoded, or lost lock; otherwise it says what could not be shown."
    ]
   },
   "card_out_noise": {

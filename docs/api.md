@@ -563,8 +563,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   reading beside it. On the audio-device route the device check
   and `thd` also play `pcm:t0`, PCM full scale as plain PCM words on the same DoP stream, for the offset; `lowlevel`
   has a DSD form (the tone from two profiles, and low-level tones), while `xtalk`, `trend`, `nmod`, `jtest` and `impulse` are
-  refused in DSD with `dac_not_built`. `pcm:t0` plays at the DoP rate, a sixteenth of the DSD rate: 1.4112 or 1.536 MHz at
-  DSD512, which only the demo's DSD512-capable DAC takes. A test file holds one format, so a run of DSD test files has
+  refused in DSD with `dac_not_built`. `pcm:t0` plays at the DoP rate, which is a sixteenth of the DSD rate. At
+  DSD512 this is 1.4112 or 1.536 MHz, and only the demo's DSD512-capable DAC accepts it. A test file holds one format, so a run of DSD test files has
   no PCM part.
 - The state's `dac` block is the DAC as set up: among its fields `silent` (the measurements in which the analyzer plays
   nothing under the settings in force, the one list the window reads), the last `dac` run's `checks`, `l1Dbfs`, `l2V`,
@@ -3527,10 +3527,7 @@ asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` 
 `"Resampled or converted"`: whether that player changes the files before the DAC, by oversampling, sample-rate conversion
 or conversion to DSD; shown and used only with test files and `player` `"I play them"`),
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` (in Hz, DSD64 to DSD1024 in both families) and
-`transport` (DoP: only the demo's two DSD-capable DACs take it, one to DSD128 and one to DSD512; a real audio device is
-refused DSD at every rate, since the program can't know that a DAC decodes DoP, and DSD1024 is refused over DoP
-everywhere, both with `dac_format_not_offered`; with test files their player decides, so the setting is not used there and is
-not shown or listed), `dsdFile` (`DSF`, the default, or `DSDIFF`: the file DSD test files are
+`transport` (DoP; not used with test files), `dsdFile` (`DSF`, the default, or `DSDIFF`: the file DSD test files are
 written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
 DSD modulator and the dither's seed), `level` (dBFS), `bandEdge` (20 kHz), `capture` (the analyzer's capture rate for
@@ -3549,6 +3546,10 @@ output in V, 0 when not given; `output`, `control`, `shows` (the one field of ea
 `computer`, `warmupMin`, and `inputBits`, `emphasis` and `temperatureC`: see [What is said of a DAC, and the low-level
 signals](#what-is-said-of-a-dac-and-the-low-level-signals)), the analysis (`notchQ`, `gateExcessNs`, `gateMarginDb`), and `formats` (the formats a sequence
 repeats over: `"44.1k/16, 48k/24, DSD64"`). `GET /api/v1/schema` gives each one's choices, range and help.
+Only the demo's two DSD-capable DACs take DSD over DoP, one up to DSD128 and one up to DSD512. DSD to a real audio device
+is refused at every rate, because the program can't know whether the DAC decodes DoP. DSD1024 is refused over DoP on every
+device. Both refusals are `dac_format_not_offered`. With test files the player decides, so `transport` is not shown or
+listed.
 `bandEdge` is refused (400 `invalid_setting`) above what the capture reads, 0.45 of `capture`, and with a digital PCM
 source also above half the stream's `rate`, the folding frequency. With a digital source the sweeps' To (`tvf.stop`,
 `xtalk.stop`) is held below 0.45 of `capture` and, for PCM, below 0.49 of the stream's `rate`, not to the analyzer's
@@ -3599,7 +3600,7 @@ on purpose (another system, a self-test, `TIMBRESCOPE_AUDIO_LAYER=off`), `GET /a
 saying why, and `dac.source` `"Audio device"` on a real analyzer is refused, 409 `dac_not_built`, as before; where they
 were asked for and could not be reached, `words` and `GET /dac`'s `audioWords` say why, `computerPlays` is `"failed"`,
 and a run by this computer is refused (never played by macOS's own player instead). In demo mode the source is four
-simulated DACs (a sharp filter; a slow filter with a volume control of its own; one that takes DSD by DoP to DSD128
+simulated DACs (a sharp filter; a slow filter with a volume control of its own; one that takes DSD over DoP to DSD128
 and one to DSD512), attached to the simulated analyzer's inputs, so everything below can be tried with nothing connected.
 
 ### The DAC hookup
@@ -3681,8 +3682,9 @@ soleUse, computerPlays, checks, checkedAt, runId, l1Dbfs, l2V, l1Why, l2Why, gai
 dsdOffsetDb, sacdV, l1DbSacd, l1DbSacdRunId, profiles, restorePending, silent, sentence, format}`. `format` is the
 format selected, from the settings, held or not and checked or not: `{family: "PCM"|"DSD", rate, bits, words}`
 (`rate` the PCM sample rate or the DSD rate in Hz, `bits` the PCM word length, null for DSD, `words` as
-`"PCM 48 kHz 24-bit"`, `"DSD64 (2.8224 MHz) over DoP"` or, with test files, `"DSD64 (2.8224 MHz)"`: their player decides
-how the DSD reaches the DAC; until 0.78.0 `words` said "over DoP" there too).
+`"PCM 48 kHz 24-bit"`, `"DSD64 (2.8224 MHz) over DoP"` or, with test files, `"DSD64 (2.8224 MHz)"`).
+With test files the words name no DoP, because the player decides how the DSD reaches the DAC. Before 0.79.0, `words` said
+"over DoP" there too.
 `checks` are the last DAC check's path checks for the device and format in force,
 each `{name, word, detail, figures}`; `checkedWords` says so when there is none, and `words` when the route isn't built.
 `readback` is what the held device reports (`{rate, physical, integer, width, volumeDb, unityDb, muted, soleUse,
@@ -3791,8 +3793,8 @@ strings, never "passed". The checks:
     point) or too weak to time by its block check (a predicted scatter between blocks over 10 ns), or a DSD record with
     no tone (`dsd:zero`, `dsd:silence`: pilot tones around a DSD stream are not built). It is named in the text and in
     `figures.setAside` (and its part's `setAside`) and does not hold the word.
-  - A DSD record is checked for a slip of 16 DSD samples, not of one. On the audio-device route these are one DoP frame:
-    the DSD samples that each DoP word carries for a channel, the least that DoP can drop or repeat. A run of test files
+  - A DSD record is checked for a slip of 16 DSD samples, not of one. On the audio-device route, 16 samples are one DoP
+    frame, the smallest unit that DoP can drop or repeat. A run of test files
     is checked for the same 16 samples, and its text names no DoP: the files' player decides how the DSD reaches the DAC.
     `figures.parts.<label>.frameS` is that frame in seconds and `frameDsdSamples` is 16. Its `periods.<ch>.oneFrameTimes`,
     how far a slip of one frame would be above what the period comparison flags, is for that frame too, with
@@ -3800,8 +3802,8 @@ strings, never "passed". The checks:
   - `smallestSlipS`, for any record, is the smallest slip that this comparison detects in the record. The program finds it
     by trying slips at several places in the record, working out the reference again each time. It is null if no slip of
     up to half a period is detected.
-  - If a DSD record's block check could not tell only because its smallest slip was over one DSD sample but within the DoP
-    frame, and nothing else was flagged, that slip is taken as shown and `blocksOverOwnFrame` is true. The text names the
+  - If a DSD record's block check could not tell only because its smallest slip was more than one DSD sample but not more
+    than 16, and nothing else was flagged, that slip is taken as shown and `blocksOverOwnFrame` is true. The text names the
     DSD records checked in this way.
 - `channels`: left is left.
 - `dop`, for DSD: each channel's decoded tone against that channel's own PCM full scale, found as in `lock and switching`.
@@ -3924,7 +3926,7 @@ With `"None"`, every flagged block fails, and none of the following fields exist
   slip. In 1,588 seeded records of two periods with a slip of 60 to 250 ns, at 0 to −20 dBFS, `slipS` was within 3.4 ns of
   the slip, on either side. `slipMostS` was up to 11 ns above it and at worst 1.7 ns below it, because the clock also moves
   between two periods. A record with a slip just over 100 ns can therefore still be `cannot tell`.
-- `periods.<ch>.frameS`: one frame of the file, in seconds (one DoP frame for DSD).
+- `periods.<ch>.frameS`: one frame of the file, in seconds (16 DSD samples for DSD).
 - `periods.<ch>.judged`: `failed` or `cannot tell`, on a channel with a flagged block or a lasting shift of less than 100 ns.
   It is also `cannot tell` on a channel whose flagged blocks a change of the DC offset explains, if the noise there could
   hide a slip of 100 ns or more beside the change.
@@ -4136,10 +4138,10 @@ description, seed included, always makes the same codes: `digest` says so.
 
 `POST /api/v1/dac/testfiles` `{path?, measurements?}` writes the files a set of DAC measurements plays (default `dac`;
 any of `dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse`, `thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`; a part two of
-them share is written once, for the longer of their readings) into the folder `path` (a full path; without one, a folder in the project's recordings
-folder named by the format, such as `DAC test files, DSD64 (2.8224 MHz)`; until 0.78.0 a DSD folder's name ended in
-" over DoP", and a set in such a folder is still found), as the `dac` settings stand:
-WAV (16 or 24-bit) for PCM, DSF or DSDIFF for DSD as `dac.dsdFile` says. Each file is
+them share is written once, for the longer of their readings) into the folder `path` (a full path), as the `dac` settings stand: WAV (16 or
+24-bit) for PCM, DSF or DSDIFF for DSD as `dac.dsdFile` says. Without `path`, the folder is in the project's recordings
+folder and is named by the format, such as `DAC test files, DSD64 (2.8224 MHz)`. Before 0.79.0 the name of a DSD folder
+ended in " over DoP". A set in such a folder is still found. Each file is
 numbered, `0001-zero.wav`, and as long as the longest reading taken from it, and begins with a header the app can hear:
 one second of 997 Hz at −20 dBFS (the pilot: it wakes a DAC that mutes, gives the clock ratio and marks the start),
 eight symbols of 100 ms, each one of four tones (1200, 1600, 2000, 2400 Hz) carrying two bits of the file's 12-bit
@@ -4244,8 +4246,8 @@ the plays that `missed` (`{play, leadIn, leadInS, kind, why, timings, words, kep
 the record held; `startAllowS`; `range`). A failed job, and a sequence's step that couldn't run, list the parts left
 out with every play in the job's `leftOut` (`[{measurement, step?, leftOut}]`). The job's progress names the part in plain
 words ("Rate check", "Level step −20 dBFS", "Word length, bit 17", "Silence (idle noise)"), never a file; retries are
-counted in the record, not shown. This computer's player plays PCM only: with DSD the run is refused
-(`dac_format_not_offered`), and `"I play them"` is the choice. Since 0.30.0, on a Mac, the program plays each file
+counted in the record, not shown. With a real DAC, this computer's player plays PCM only: with DSD the
+run is refused (`dac_format_not_offered`), and `"I play them"` is the choice. Since 0.30.0, on a Mac, the program plays each file
 itself to the device `dac.device` names, with sole use of it, as the audio-device route opens a device (above): the
 device is opened at the first file and held for the run, its rate set to each file's under the sole use held and read
 back before the file plays (during the file's preparation, ahead of the analyzer's record), its volume at 0 dB, and
@@ -8361,7 +8363,7 @@ shown to a person.
 | 409 | `dac_not_checked` | a DAC measurement with no DAC check in the project for the device and format in force (run `POST /dac/check`, or `dac` first in the same job), or its latest DAC check failed a path check other than word length |
 | 409 | `dac_path_not_exact` | the audio device didn't read back as set: `condition` says which (`rate`, `format`, `volume`, `sole_use`, `transport`) |
 | 409 | `dac_device_busy`, `dac_device_gone` | the audio device is held by another program or session, or isn't attached |
-| 400 | `dac_format_not_offered` | the device doesn't take the format asked (DSD to a device without DoP; DSD test files with `dac.player` `"This computer"`, whose player plays PCM only) |
+| 400 | `dac_format_not_offered` | the device doesn't take the format asked (DSD to a device without DoP; DSD test files with `dac.player` `"This computer"`, whose player plays PCM only with a real DAC) |
 | 409 | `dop_not_locked` | the DAC didn't lock to a DoP stream |
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |

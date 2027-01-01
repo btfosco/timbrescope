@@ -13,11 +13,10 @@ from app import present as PR
 from test_dac_controller import SHARP, _native_dir, checked, confirm, ctl, digital  # noqa: F401
 
 LEFT = {"level": "bad", "id": "part.unreadable", "reason": "digest-differs", "part": "pcm:t0", "text": (
-    "The signal of part pcm:t0 made again from its description does not match the digest recorded when it was played, so the "
-    "part is left out: aa against bb.")}
+    "Part pcm:t0 is left out: its signal could not be made again exactly as it was played (digest aa recorded, bb now).")}
 READ = dict(LEFT, text=(
-    "The signal of part pcm:t0 made again from its description does not match the digest recorded when it was played, so "
-    "what was compared is not what was sent: aa against bb."))
+    "Part pcm:t0 was compared with a signal that is not exactly the one played: it could not be made again as it was "
+    "(digest aa recorded, bb now)."))
 OLD = {"level": "bad", "text": "The signal of part pcm:t0 could not be made again, so the part is left out: no such shape"}
 FAILED = [{"name": "channels", "word": "failed", "detail": "Left and right are swapped."}]
 SILENT = [{"name": "channels", "word": "not shown", "detail": "No part was played for it."}]

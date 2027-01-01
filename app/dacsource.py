@@ -87,7 +87,8 @@ NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its be
                    "(specification 15.2): it is not built yet. File playback works now: choose File playback under Signal "
                    "source, and the program plays each test file to this computer's sound output itself (or you "
                    "play them on the DAC's own player when asked, with Playback mode set to Manual).")
-FORMAT_NOT_OFFERED_WORDS = ("{device} does not accept DSD over DoP: choose PCM, or a device that offers DSD.")
+FORMAT_NOT_OFFERED_WORDS = ("Timbrescope does not send DSD to {device}, because it is not known to accept DSD over DoP. Choose "
+                            "PCM, or set Signal source to File playback and Playback mode to Manual.")
 NO_PERSON_WORDS = ("Test files are played by someone at the bench, file by file, when asked: this run has no one to "
                    "ask, so it can't use them.")
 PLAY_FILE_WORDS = "Play track {number}, {name}, on the player now"
@@ -462,8 +463,8 @@ PLAYER_STUCK_WORDS = ("The player of an earlier run could not be stopped and may
                       "played until it has ended. Quit the app if it goes on.")
 PLAYER_FAILED_WORDS = ("This computer's player played nothing: {why}. Choose Manual under Playback mode to "
                        "play them on another player.")
-COMPUTER_NO_DSD_WORDS = ("This computer's player plays PCM only: DSD by DoP needs a player that sends it untouched. "
-                         "Choose Manual under Playback mode, and play the files on such a player.")
+COMPUTER_NO_DSD_WORDS = ("This computer's player plays PCM only. For DSD, choose Manual under Playback mode and use a player "
+                         "that sends the DSD untouched.")
 INPUT_OVER_PLAYED_WORDS = ("{read}, more than the {limit:g} V peak this app lets the analyzer's inputs take: the "
                            "player was stopped, and nothing more plays.")
 # docs/api.md, the rules, item 3: before a part plays, the peak it will put on each of the analyzer's inputs, worked out
@@ -2696,7 +2697,7 @@ def _making(ctx: Any, ps: Sequence[Plan]) -> Callable[[Plan], None]:
     def told(plan: Plan) -> None:
         if plan.spec.fmt == "dsd":
             ctx.check()
-            ctx.progress(0, len(ps), f"{_RUN.MAKING_WORDS} {list(ps).index(plan) + 1} of {len(ps)}: {part_words(plan.name)}")
+            ctx.progress(0, len(ps), f"Making test signal {list(ps).index(plan) + 1} of {len(ps)}: {part_words(plan.name)}")
     return told
 
 

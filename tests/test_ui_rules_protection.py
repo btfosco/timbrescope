@@ -82,7 +82,11 @@ NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 17
                  **{(f"panels.js {n}", c): PLAIN for n, c in ((1344, "Second tone frequency"), (1345, "Burst period"), (1348, "Modulation frequency"), (1349, "File"), (1377, "Acquisition length (wow & flutter)"),
                                                               (1420, "Measurement duration"), (1421, "Logging interval"), (1566, "Level control (wave)"), (1570, "DUT output voltage (Vpp)"), (1572, "Generator level (Vpp)"))}}
 # the sentence of 0.57.0 and the one that says the same facts now
-NOW = {("panels.js 1595", "Device under test"): ("runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.",
+NOW = {("panels.js 828", "Signal source"): ("This page measures a DAC from digital signals: choose an audio device or test files.",
+           "This page measures a DAC from digital signals: choose Audio device or File playback."),
+       ("panels.js 993", "Format"): ("doesn’t take DSD by DoP.",
+           "DSD isn’t sent to this device. Use File playback."),
+       ("panels.js 1595", "Device under test"): ("runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.",
            "runs, the DUT name, what’s connected, the load on its output and the rated output can’t be changed, because the run was checked against them."),
        ("panels.js 15", "Sweep points (DAC, ISO 2/3)"): ("From a DAC: AES17’s octave points from 20 Hz, in place of every 2/3 octave; Start and Stop frequency are not used.",
            "A DAC run plays AES17’s octave points from 20 Hz instead of every 2/3 octave, and does not use Start and Stop frequency."),

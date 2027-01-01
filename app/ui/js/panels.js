@@ -1080,7 +1080,7 @@
     const byMe = d.player === 'I play them';
     // (a page that only a DAC plays, with the analyzer's outputs chosen: nothing of it can run)
     const h = QA.DAC_FILES_ONLY.indexOf(pg) >= 0 && d.source !== 'Test files' ? { warn: 'This page needs File playback. This computer can play the file to the same DAC.' }
-      : only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC from digital signals: choose an audio device or test files.' } : {};
+      : only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC from digital signals: choose Audio device or File playback.' } : {};
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.pick('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal; a DAC is not measured' },
       { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed to a DAC on this computer as they play' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h)];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
@@ -1271,7 +1271,7 @@
     // [design 4.3]
     const d = S.dac, dev = d.source === 'Audio device' ? QA.dacDevice(S) : null, dsd = d.format === 'DSD';
     const offers = (r) => !dev || (dev.rates || []).indexOf(+r) >= 0;
-    const rows = [R.pick('dac', 'format', 'Format', ['PCM', 'DSD'], 'dac_format', dsd && dev && !dev.dop ? { warn: dev.name + ' doesn’t take DSD by DoP.' } : {})];
+    const rows = [R.pick('dac', 'format', 'Format', ['PCM', 'DSD'], 'dac_format', dsd && dev && !dev.dop ? { warn: 'DSD isn’t sent to this device. Use File playback.' } : {})];
     if (!dsd) {
       rows.push(R.pick('dac', 'rate', 'PCM sample rate', choicesOf('dac', 'rate').map((r) => ({ v: r, label: kHz(+r) + (offers(r) ? '' : ' (not offered by ' + dev.name + ')'), disabled: !offers(r) })), 'dac_rate',
         offers(d.rate) ? {} : { warn: dev.name + ' doesn’t list ' + kHz(+d.rate) + '.' }),
@@ -1287,8 +1287,8 @@
       const dopOk = (r) => !tooFast(r) && (!dev || (!!dev.dop && (dev.rates || []).indexOf(dop(r)) >= 0));
       rows.push(R.pick('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : tooFast(r) ? ' (File playback only)' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
         // (the PCM rate that carries it is one that the device does not list: the run would be refused)
-        { fact: files ? 'The player decides how it reaches the DAC' : tooFast(d.dsdRate) ? '' : 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)),
-          warn: tooFast(d.dsdRate) ? QA.dsdName(+d.dsdRate).split(' ')[0] + ' isn’t sent over DoP. File playback writes it.'
+        { fact: files ? 'The player decides how the DSD reaches the DAC' : tooFast(d.dsdRate) ? '' : 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)),
+          warn: tooFast(d.dsdRate) ? QA.dsdName(+d.dsdRate).split(' ')[0] + ' isn’t sent over DoP. Use File playback.'
             : dev && dev.dop && !dopOk(d.dsdRate) ? dev.name + ' doesn’t list ' + kHz(dop(d.dsdRate)) + ', the PCM rate that carries ' + QA.dsdName(+d.dsdRate) + '.' : '' }),
       ...(files ? [] : [R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport')]),      // (else the files' player chooses it)
       ...(page === 'dac' && d.source !== 'Test files' ? [] : [R.pick('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file')]),

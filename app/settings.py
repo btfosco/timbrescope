@@ -978,7 +978,7 @@ def dac_formats(text: str) -> List[dict]:
             if rate is None and m:
                 rate = int(round(float(m.group(1)) * 1e6))
             if rate not in _DT.DSD_RATES:
-                raise ValueError(f"{entry!r} isn't a DSD rate: DSD64, DSD128, DSD256, DSD512 or DSD1024 (DSD64-48k and so on for the 48 kHz family)")
+                raise ValueError(f"{entry!r} isn't a DSD rate. Use DSD64, DSD128, DSD256, DSD512 or DSD1024. For the 48 kHz family, add -48k (DSD64-48k).")
             got = {"fmt": "dsd", "dsdRate": int(rate)}
         else:
             m = _PCM_ENTRY.fullmatch(tok)

@@ -35,7 +35,8 @@ _SAID = tuple((re.compile(a), b) for a, b in (
     (r"The DAC decodes the DoP stream: ", "The DAC decodes the DSD stream: "),
     (r"\bnot locked to DoP\b", "not decoded as DSD"),
     (r"\bDoP not locked\b", "DSD not decoded"),
-    (r"\bPlay DoP untouched: no volume\b", "Let the player send the DSD untouched: no volume"),
+    (r"\bPlay DoP untouched: no volume, mixing or resampling in the path\.",
+     "Set the player to send the DSD untouched, with no volume control, mixing or resampling."),
     (r"\ba slip of one DoP frame, 16 DSD samples( \([^()]*\))?, the least that DoP can drop or repeat \(DoP 1\.1\), not of "
      r"one DSD sample", r"a slip of 16 DSD samples\1, not of one"),
     (r"\bone DoP frame, 16 DSD samples", "16 DSD samples"),

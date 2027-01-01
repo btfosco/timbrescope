@@ -2,7 +2,7 @@
 maker of its SimulatedDac, and `demo_sink` putting them behind a SimulatedSink.
 
 They stand for kinds of DAC, not for any product [design 0, rule 1]: a sharp linear-phase filter with no volume control;
-a slow filter with a volume control of its own (and a mute); two that accept DSD by DoP, one to DSD128 and one to DSD512,
+a slow filter with a volume control of its own (and a mute); two that accept DSD over DoP, one to DSD128 and one to DSD512,
 at the -6 dB DSD level many DACs use [design 5.4, 9.2], with a minimum-phase filter. Each is on USB, with a modest clock
 offset of its own, a little drift and wander, and a little noise, so the analysis always has two clocks to bring
 together [design 8]. Every figure here is the program's own choice for a demo, not taken from any device."""
@@ -58,8 +58,8 @@ def _dsd512() -> SimulatedDac:
 DSD512_DAC: Tuple[Device, Callable[[], SimulatedDac]] = (
     Device(id="sim-dsd512", name="DSD512-capable DAC", transport="usb", channels=2, rates=_RATES_DOP_1536,
            formats=("int24", "int32"), volume=False, mute=False, dop=True,
-           about="Simulated: accepts DSD by DoP to DSD512 (DSD at −6 dB), a minimum-phase filter, 2.5 V RMS at "
-                 "full scale, PCM to 1.536 MHz."), _dsd512)
+           about="Simulated: DSD over DoP up to DSD512 (at −6 dB), PCM up to 1536 kHz, minimum-phase filter, 2.5 V RMS at "
+                 "full scale."), _dsd512)
 
 
 DEMO_DACS: Tuple[Tuple[Device, Callable[[], SimulatedDac]], ...] = (
@@ -73,8 +73,8 @@ DEMO_DACS: Tuple[Tuple[Device, Callable[[], SimulatedDac]], ...] = (
                   "192 kHz."), _slow),
     (Device(id="sim-dsd", name="DSD-capable DAC", transport="usb", channels=2, rates=_RATES_DOP,
             formats=("int24", "int32"), volume=False, mute=False, dop=True,
-            about="Simulated: accepts DSD by DoP to DSD128 (DSD at −6 dB), a minimum-phase filter, 3 V RMS at "
-                  "full scale, PCM to 384 kHz."), _dsd),
+            about="Simulated: DSD over DoP up to DSD128 (at −6 dB), PCM up to 384 kHz, minimum-phase filter, 3 V RMS at "
+                  "full scale."), _dsd),
     DSD512_DAC,
 )
 

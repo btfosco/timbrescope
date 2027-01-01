@@ -198,7 +198,7 @@ def test_dac_formats_parses_a_list_and_refuses_what_isn_t_one():
     assert [f["dsdRate"] for f in ST.dac_formats("DSD64, DSD128, DSD256, DSD256-48k")] == [2822400, 5644800, 11289600, 12288000]
     assert [f["dsdRate"] for f in ST.dac_formats("DSD512, dsd512-48k, DSD1024, DSD1024-48k, DSD 49.152 MHz")] == [
         22579200, 24576000, 45158400, 49152000]
-    for bad, says in (("DSD3", "'DSD3' isn't a DSD rate: DSD64, DSD128, DSD256, DSD512 or DSD1024"),
+    for bad, says in (("DSD3", "'DSD3' isn't a DSD rate. Use DSD64, DSD128, DSD256, DSD512 or DSD1024. For the 48 kHz family, add -48k (DSD64-48k)."),
                       ("DSD2048", "'DSD2048' isn't a DSD rate"), ("44.1k/16, 48k", "'48k': give its word length too, as 48k/24"),
                       ("32k/16", "'32k/16': 32000 Hz isn't offered"), ("48k/32", "'48k/32': 32 bits isn't offered"),
                       ("MQA", "'MQA' isn't a format")):

@@ -43,9 +43,8 @@ KIND_OF_CARRIER = {"pcm": "pcm", "dop": "dsd", "dsd-file": "dsd"}
 DOP_WIDTH_BITS = _T.DOP_WORD_BITS
 # The highest PCM rate DoP is sent at: DSD512's, 1.4112 and 1.536 MHz. DSD1024 would need 2.8224 or 3.072 MHz.
 DOP_CARRIER_MAX_HZ = 1536000
-DOP_TOO_FAST_WORDS = ("{name} can't be sent over DoP: DoP would need a PCM rate of {needs}, and this program sends DoP at up "
-                      "to {most}. Choose DSD512 or lower, or choose File playback under Signal source, which writes "
-                      "{name} files.")
+DOP_TOO_FAST_WORDS = ("{name} can't be sent over DoP: it would need a PCM rate of {needs}, and the limit is {most}. To measure "
+                      "at {name}, set Signal source to File playback and Playback mode to Manual.")
 # [design 6.1]: a volume read back within this of unity counts as unity. Not a starting value of [design 15.2]: it only
 # absorbs the rounding of a device's decibel read-out (a single-precision float), far under any gain a path could hide.
 VOLUME_UNITY_TOL_DB = 0.001

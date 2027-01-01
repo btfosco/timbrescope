@@ -22399,7 +22399,7 @@
   {
    "name": "DSD lock: the decoded tone's THD+N",
    "kind": "result",
-   "hint": "THD+N of the decoded DSD tone: high where the DAC lost lock.",
+   "hint": "THD+N of the decoded DSD tone. High if the DAC lost lock.",
    "basis": "plain engineering wording",
    "was": [
     "DoP lock: the decoded tone's THD+N"

@@ -407,7 +407,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | Output and input impedance, CMRR, the jig, device sequences with loads, load ratings, overload recovery, levels in watts, valve phono sequences, external attenuation, menu items | Checked on the simulated analyzer; the bench log has no pass for them |
 | The characterisation run from the app, the 384 kHz check, playing to a DAC through the computer's audio output | Checked on the simulated analyzer only |
 | The 384 kHz sample rate | Built, for recording only. It stays greyed out until the analyzer in use has passed its own 384 kHz check, and no real unit has been through that check yet |
-| DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
+| DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out. For DSD, use manual file playback with a player that sends the DSD to the DAC untouched, as DoP or as native DSD |
 | Acoustics | Excluded: Timbrescope measures electronics |
 | The QA451 load | Not supported |
 | An installer | A disk image for Apple silicon and macOS 13.3 or later ([Install](#install)). It is not signed by a developer that Apple has identified, and it is not notarized, so macOS does not open it the first time. The app has been tried only in demo mode, on the Mac that built it (macOS 27). Its window has not been checked by a person yet, and nobody has chosen Uninstall Timbrescope from its menu. It has not been tried on a Mac that never had Timbrescope, on an older macOS, or with a QA403 |
