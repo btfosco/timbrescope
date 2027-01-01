@@ -12225,7 +12225,9 @@ class Controller:
         plans, seen = [], {}
         for m in ms:
             try:
-                ps = DS.plans(m, s, **kw)
+                # (planned as the test files they are: a DSD set played to an audio device has a PCM tone on the DoP
+                # stream's carrier too, which no file holds)
+                ps = DS.plans(m, dict(s, dac=d), **kw)
             except (E.MeasureError, ValueError, Refused) as e:
                 raise ApiError(400, "bad_plan", f"{ST.TITLES.get(m, m)}: {getattr(e, 'words', None) or e}") from None
             for p in ps:                               # a part two measurements share is written once
