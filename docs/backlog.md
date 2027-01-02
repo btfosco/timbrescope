@@ -1648,6 +1648,12 @@ and feedback are queued in issue #6.
     - [ ] the hold against App Nap covers two kinds of job, not every reading; a single reading's time limit does
           not grow with the number of transfers queued
     - [ ] a sibling model with another product id is opened and told to stop before its interfaces are read
+    - [ ] after a loss, whatever else plays (a DAC's signal, the player of the test files) is silenced first, and
+          nothing more begins in that measurement
+    - [ ] the hookup confirmation ends with the connection it was given on: it does not outlive a loss, a
+          different analyzer or a failed Connect. A change of the sample rate on the same analyzer keeps it
+    - [ ] the app connects again by itself only to the analyzer that was lost, also where the settings ask for
+          384 kHz
   - [ ] native DSD sent by the app (asked 31 December 2026; placed after DSD512 and DSD1024): the app sends its DSD
         test signals to the DAC by itself, without DoP. First to a network endpoint, as a sender for ZeeFlow v1, a
         public protocol that carries native DSD up to DSD1024 to a streamer; the endpoint is a host and port that the
@@ -1848,7 +1854,8 @@ and feedback are queued in issue #6.
   - [ ] the labels i, j, k, l and o of the list of 23 December (issue #6) are renamed as listed there; m and n are
         checked first against what their settings do
 - [ ] answered by the owner on 31 December 2026, to build with 0.81.0. Each only adds a confirmation or corrects words:
-  - [ ] question 1: connecting a different analyzer withdraws the hookup confirmation
+  - [ ] question 1: connecting a different analyzer withdraws the hookup confirmation (moved up to 0.79.1, which
+        changes how the app connects again)
   - [ ] question 8: changing DUT volume control withdraws the hookup confirmation
   - [ ] question 11: with IN R as the reference of a frequency response, the hookup describes that wiring, and so do
         the drawing and the pin list. The exact words are on issue #6, approved by the owner on
