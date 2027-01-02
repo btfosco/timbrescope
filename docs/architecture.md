@@ -4,10 +4,10 @@ This page is a map of the code for a contributor. It says which package does wha
 run goes from a click to a saved result, and which places assume a QA403. It is a guide, kept up to date by hand: when
 the code and this page differ, the code is right, and the page should be corrected in the same change.
 
-It names modules and functions, not line numbers. Sizes and counts are of version 0.72.0.
+It names modules and functions, not line numbers. Sizes and counts are of version 0.79.0.
 
 **On this page:** [Packages](#the-three-packages) · [The driver](#the-driver-in-layers) ·
-[Safety](#where-safety-is-enforced) · [Simulation](#what-is-simulated) · [The app](#the-app) ·
+[The DAC package](#the-dac-package) · [Safety](#where-safety-is-enforced) · [Simulation](#what-is-simulated) · [The app](#the-app) ·
 [The installed app](#the-installed-app) · [New releases](#the-check-for-newer-releases) · [Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
 [Names](#a-map-of-names) · [Modules of app/](#modules-of-app-whose-names-do-not-say-what-they-hold) ·
 [QA403 assumptions](#where-a-qa403-is-assumed) · [Known, not yet put right](#known-and-not-yet-put-right)
@@ -49,6 +49,30 @@ The driver ends there. **Measurements begin** in `qa403/measure.py` (the reading
 and its sister modules (`app/imd.py`, `app/xtalk.py` and others) and in `dac/`.
 
 [protocol.md](protocol.md) records what is known about the hardware and from which source.
+
+## The DAC package
+
+`dac/` does everything that is special to a DAC, for PCM and DSD. A signal is described once, as a `SignalSpec` in
+`dac/model.py`. The signal library makes it, a sink carries it to the DAC, the analyzer records the DAC's output, and the
+recording is brought onto the DAC's clock before anything is measured.
+
+| Folder or module | What it holds |
+|---|---|
+| `dac/signals/` | The test signals. `make` takes a `SignalSpec` and returns the signal: tones, noise and multitones, and the sweep for the impulse and step response. |
+| `dac/dsd/` | DSD signals: the 1-bit modulators and their two profiles for each DSD rate (`profiles.py`), the checks made on each profile (`checks.py`), and `render`, which makes the stream. `pieces.py` runs a modulator over a long signal in pieces, so that the signal need not be in memory as a whole. `reference.py` defines the modulator loops. |
+| `dac/native/` | The same loops in C, which must give the same bits as `dac/dsd/reference.py`, and the inner loop of the resampler. Compiled on first use. |
+| `dac/files/` | The file formats (`wav.py`, `dsf.py`, `dsdiff.py`), DoP frames (`dop.py`), the audible header of a test file, and the list of a set of test files. |
+| `dac/sink/` | Where a signal goes. `base.py` has the interface and the conditions that a device must meet before anything plays. The sinks are an audio device of the Mac (`device.py`), test files (`files.py`) and the simulated DACs (`simulated.py`). `restore.py` and `guard.py` put an audio device's settings back, however the app ends. |
+| `dac/run.py`, `dac/capture.py` | Playing a signal and recording it, and the choice of the input range |
+| `dac/clock/` | The DAC's clock against the analyzer's: the ratio and its drift, resampling onto the DAC's grid, and lost frames |
+| `dac/pathcheck.py` | The checks that the signal reaches the DAC unchanged. They run with every DAC measurement. |
+| `dac/meas/` | The measurements, each a function that takes a `MeasInput` and returns a `Result`: those of AES17, those for DSD, and others |
+| `dac/sim/` | Simulated DACs ([below](#what-is-simulated)) |
+| `dac/names.py`, `dac/text.py` | The names and figures that a person reads |
+| `dac/thresholds.py`, `dac/checkvalues.py` | Every threshold and default, each once and with its source; the values that tests compare with |
+| `dac/levels.py`, `dac/filters.py`, `dac/spectra.py`, `dac/dither.py`, `dac/grid.py`, `dac/response.py` | The arithmetic: levels, AES17's filters, spectra, dither, loop lengths and frequencies, and the analysis of an impulse response |
+
+What the citations in this code refer to is in [dac-sources.md](dac-sources.md).
 
 ## Where safety is enforced
 
@@ -102,6 +126,17 @@ audio layer; the tests set it to `off` ([testing.md](testing.md#what-the-tests-a
 - **The window** is a web page in `app/ui/`, shown in a native window by pywebview. It is one client of the HTTP API:
   what changes the app's state goes through a route, as a script's request does. Some actions stay in the window, such
   as opening a card (`tests/test_api_audit.py` lists them and holds every click to a route).
+  Its scripts are in `app/ui/js/`:
+
+  | Script | What it does |
+  |---|---|
+  | `core.js` | The calls to the API, the formatting of figures, and the list of actions |
+  | `main.js` | Follows the app's state, fetches what the page needs, and turns clicks into API calls |
+  | `pages.js` | The header, the navigator, the banners, the table, the footer and the hookup sheet |
+  | `panels.js` | The settings of every page |
+  | `tiles.js`, `graph.js`, `present.js` | The readings; the graph; a saved run's results |
+  | `creator.js`, `help.js` | The sequence editor; the Guide |
+  | `selftest.js` | The window's self-test ([testing.md](testing.md#3-the-windows-self-test)) |
 - **The token.** Each start makes a new token. The server writes it to `~/.timbrescope/api.json` for scripts and puts
   it into the page it serves for the window. Every `/api/` request must carry it.
 - **What a result page shows** is prepared in Python, in `app/present.py` and the `app/present_*.py` modules, and drawn
@@ -259,10 +294,14 @@ The pages have short ids, used as settings groups, in routes and in file names:
 | `awake.py` | Asks macOS not to slow the app while a run listens |
 | `baseline.py` | The analyzer's own saved readings, and how far a result stands above them |
 | `canned.py` | Loads the built-in sequences from `app/recipes/` |
+| `capture.py` | Records both inputs in one piece to a WAV file, while the analyzer only listens |
 | `characterise.py` | The analyzer's characterisation, for DAC measurements |
 | `check384.py` | The analyzer's own check for the 384 kHz sample rate |
+| `compare.py` | Several runs side by side: the table of readings, and what changed between them |
 | `dacsource.py`, `dacanalyse.py`, `dacviews.py`, `dacdisplay.py`, `dacplayer.py` | A DAC run: recording; analysis; tables and graphs; one spectrum for display; the players of test files |
-| `dynamics.py`, `recovery.py`, `speaker.py`, `xcorr.py` | Extra readings: compressors and limiters; recovery from overload; response into a loudspeaker; cross-correlation of the two inputs |
+| `dsdfiles.py` | The sentences on a DAC run that played DSD from test files |
+| `dynamics.py`, `recovery.py`, `speaker.py`, `xcorr.py` | Extra readings: compressors and limiters; recovery from overload; response into a loudspeaker; cross-correlation of the two inputs (its cards are in `xcorr_cards.py`) |
+| `export.py` | Writes a run's recording as a WAV file that carries its own notes, for other programs |
 | `figs.py`, `words.py`, `textnums.py`, `jsonin.py` | Small helpers: how a figure is written; figures in sentences; numbers from text files; strict JSON |
 | `headline.py` | The sentence above a result |
 | `hookupdraw.py` | The hookup drawing |
@@ -316,7 +355,7 @@ is described in [protocol.md](protocol.md#adding-another-model).
 These are recorded so that nobody is misled by them. None is an invitation to change it as part of other work.
 
 - **The import cycle** between `qa403`, `dac` and `app` ([above](#the-imports-as-they-are)).
-- **Very large modules.** `app/controller.py` has about 19,000 lines and `app/engine.py` about 9,200; `dac/pathcheck.py`,
-  `app/dacsource.py`, `app/imd.py`, `app/present_pages.py`, `qa403/measure.py`, `app/report.py`, `app/characterise.py`
-  and `app/present.py` have 3,000 to 4,900 each. Search by function name rather than reading them whole.
+- **Very large modules.** `app/controller.py` has about 19,300 lines and `app/engine.py` about 9,700; `dac/pathcheck.py`,
+  `app/dacsource.py`, `app/imd.py`, `app/present_pages.py`, `dac/meas/spectra.py`, `qa403/measure.py`,
+  `dac/meas/aes17.py`, `app/report.py`, `app/present.py` and `app/characterise.py` have 3,000 to 4,900 each. Search by function name rather than reading them whole.
 - **One flat test folder.** `tests/` holds more than 800 test files side by side ([testing.md](testing.md)).

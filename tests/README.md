@@ -17,6 +17,7 @@ besides the tests.
 | Words and names | `terms_check.py`, `saved_words.py`, `name_positions.py`, `present_claims.py`, `sweep_figures.py` |
 | Simulated hardware beyond `qa403/fake.py` | `late_analyzer.py` (loses frames), `idle_bench.py` (one input does not play), `response_player.py` (a player and a DAC), `quiet_trace.py` (records what the analyzer is given to play) |
 | Comparison with earlier versions | `char_golden.py`, `peak_golden.py`, `as_0_59.py`, `older_sequence.py` |
+| The right answer, worked out without the program | `loop_truth.py` (whether a feedback loop oscillates, and its margins) |
 | Packaging | `pyproject_reader.py` |
 
 ## Stored data
@@ -32,4 +33,5 @@ All of it is in use, and all of it is frozen: a failing comparison means that a 
 | `fixtures/ui_protection.json`, `fixtures/warnings_0_57_0.json` | The warnings and refusals of the settings. The same rule applies. |
 | `fixtures/present/` | Saved runs of every page, and how earlier versions showed them, with the scripts that made them (`make_*.py`) |
 | `fixtures/projects_0260/`, `fixtures/sequence_*`, `fixtures/*_fd63fee.json`, `fixtures/char036/` | Projects, sequences, settings and characterisations as earlier versions wrote them. They must stay readable. |
+| `fixtures/live_tiles_0730.json.gz` | How version 0.73.0 drew the readings of Level & distortion in continuous mode |
 | `fixtures/quiet_first_main.json`, `fixtures/settle/`, `fixtures/shown_names_cases.json` | What earlier versions played or wrote, and cases for the names |

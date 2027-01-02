@@ -1,7 +1,7 @@
 # Testing Timbrescope
 
 This page is a guide for contributors. It says which checks exist, what each needs, and which to run for which change.
-It is kept up to date by hand. Counts are for version 0.72.0 unless another version is given.
+It is kept up to date by hand. Counts are for version 0.79.0 unless another version is given.
 
 No check on this page touches an analyzer or plays a sound, except those under
 [Checks on a real analyzer](#checks-on-a-real-analyzer). Run every command from the top folder of the repository.
@@ -18,7 +18,7 @@ No check on this page touches an analyzer or plays a sound, except those under
 |---|---|
 | Any test | The installation in the [README](../README.md#install), with the extras `app` and `dev`. |
 | Tests that use the compiled helper library | A C compiler (`cc`, `clang` or `gcc`). Homebrew's installation brings one. Without a compiler these tests are skipped; with a compiler, a library that does not build is a failure (`need_native` in `tests/conftest.py`). |
-| Tests that measure the window as it is drawn (36 files) | Google Chrome, and a Node that has `WebSocket` and `fetch` built in (`tests/browser_drive.mjs` uses both). If Chrome or Node is missing, these tests are skipped (`need_browser` in `tests/browser.py`). `TIMBRESCOPE_TEST_CHROME` names a Chrome in another place. `tests/test_figs.py` fails without Node. |
+| Tests that measure the window as it is drawn (41 files) | Google Chrome, and a Node that has `WebSocket` and `fetch` built in (`tests/browser_drive.mjs` uses both). If Chrome or Node is missing, these tests are skipped (`need_browser` in `tests/browser.py`). `TIMBRESCOPE_TEST_CHROME` names a Chrome in another place. `tests/test_figs.py` fails without Node. |
 | Tests that run the window's scripts without a browser | macOS (`osascript`). They are skipped elsewhere. |
 | The release check | A Mac with all of the above, because a test that is skipped without being expected fails the check. |
 
@@ -71,7 +71,7 @@ The window clicks through every page of the demo by itself, hidden, and the prog
 .venv/bin/python scripts/check.py --jobs 8 --out /tmp/check
 ```
 
-It runs the whole suite (13,682 tests at 0.74.0) and the 14 parts of the self-test. Its last line is the verdict:
+It runs the whole suite (14,664 tests at 0.79.0) and the 14 parts of the self-test. Its last line is the verdict:
 
 ```
 CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
@@ -79,13 +79,15 @@ CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
 
 - **`CHECK PASSED`** means that every test ran and passed, that only the expected tests were skipped, and that every part
   of the self-test passed and ended in time. Anything else is `CHECK FAILED`, with the reasons above it.
-- **The expected skips** are in `scripts/check_expected_skips.txt`: eight tests at 0.72.0. One of them needs recordings
+- **The expected skips** are in `scripts/check_expected_skips.txt`: eight tests at 0.79.0. One of them needs recordings
   from a real analyzer, which are not in the repository. Any other skip fails the check.
 - **A partial run does not count.** `--partial … -- tests/test_x.py` ends with `PARTIAL CHECK`. The check refuses to run
   while `PYTEST_ADDOPTS` is set.
 - **Time.** On a 10-core Apple silicon Mac the whole check
   took about 3 hours with `--jobs 2` at version 0.70.0 (27 December 2026). More workers shorten it; it has not been
   timed with `--jobs 8` at this size.
+- **Memory.** Allow about 3 GB for each worker: at 0.79.0, most of the suite with 16 workers needed 45 GB at its peak, on a
+  Linux computer. On a Mac with 16 GB, use `--jobs 4`.
 - **The suite is stopped after two hours** by default, and the check then fails. On a machine where the suite takes
   longer, give a larger value in seconds, for example `--suite-timeout 14400`.
 - **The parts of the self-test start as the suite's workers come free**, not only after the suite. `--shards-after`
@@ -109,7 +111,7 @@ There is no automatic check on the server. The person who proposes a change runs
 
 ## The kinds of test
 
-All are in one folder, `tests/`, and named `test_<subject>.py`. There were 834 files at 0.74.0.
+All are in one folder, `tests/`, and named `test_<subject>.py`. There were 869 files at 0.79.0.
 
 | Kind | Examples |
 |---|---|
@@ -122,7 +124,7 @@ All are in one folder, `tests/`, and named `test_<subject>.py`. There were 834 f
 | Guards: safety | `test_gate_safety.py`, `test_hookup_sheet.py`, `test_hookup_sheet_steps_that_run.py`, `test_ui_rules_protection.py`, `test_input_limit_one_statement.py` |
 | Comparison with an earlier version: a stored result must not move | `test_stored_as_main.py`, `test_present_other_pages.py`, and tests that read `tests/data/` |
 
-**`test_fix_<file>_<subject>.py`** (429 files) each hold one fault that was found and corrected, or a small group of
+**`test_fix_<file>_<subject>.py`** (436 files) each hold one fault that was found and corrected, or a small group of
 them. The name gives the file in which the fault was reported, with `-` for `/`, and then the subject:
 `test_fix_dac-model_report_log.py` is about `dac/model.py`. The name is a hint only, and in some files it misleads.
 Read the docstring.

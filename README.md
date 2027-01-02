@@ -435,7 +435,7 @@ date for each.
 .venv/bin/python scripts/sanity.py                            # the quick check: about a minute
 .venv/bin/python -m pytest -q -n 4 tests/test_protocol.py     # the tests of one file
 .venv/bin/python -m app --smoke                               # the window clicks through every page of the demo by itself: about a minute
-.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite (about 13,400 tests at 0.72.0) and the self-test
+.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite (about 14,700 tests at 0.79.0) and the self-test
 ```
 
 None of these needs an analyzer. The release check ends with CHECK PASSED or CHECK FAILED. On a 10-core Apple silicon

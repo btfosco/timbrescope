@@ -26,6 +26,9 @@ the evidence for a change to the driver.
 Before a large change, open a GitHub issue. Say what you want to change and why, and agree on it before you write the
 code. A new analyzer model, a new measurement and a change to a saved format are large changes.
 
+Look first whether it is planned already: [docs/plan.md](docs/plan.md) has the order of the coming releases, and
+[docs/backlog.md](docs/backlog.md) everything that is open.
+
 ### Terms
 
 1. **Timbrescope has no licence.** All rights in its own code and documents are reserved by its authors. Being able to
@@ -132,6 +135,8 @@ which `tests/test_protocol.py` decodes. They are history: add no new ones.
 - Read [docs/ui-rules.md](docs/ui-rules.md) and [docs/terminology.md](docs/terminology.md) before you add a text.
 - Use the industry's term. Write "saved", never "kept". A refusal says its cause. Show no internal code, clause number
   or file path.
+- Say the same fact in the same way everywhere: in the window, the help, the API and the documents. Where two places
+  differ, correct the one that is wrong (maintainer's rule).
 - British spelling, except "analyzer".
 - `tests/test_terms.py`, `tests/test_window_words.py`, `tests/test_saved_words.py` and the `tests/test_ui_rules_*.py`
   files check this.
